@@ -4,6 +4,9 @@ from __future__ import annotations
 
 import hashlib
 import os
+import re
+from collections.abc import Callable
+from datetime import datetime
 from pathlib import Path
 
 import pytest
@@ -12,9 +15,11 @@ from photoseder.domain.enums import (
     FileActionMode,
     LayoutTemplate,
     OrganizationStrategy,
+    Orientation,
     RejectionCategory,
     SceneType,
 )
+from photoseder.domain.models import OrganizeOptions
 from photoseder.orchestrator.pipeline import Pipeline
 from photoseder.services.analyzer import OpenCvImageAnalyzer
 from photoseder.services.interfaces import ExportOptions
@@ -242,3 +247,92 @@ def test_album_generation_editing_and_export(pipeline: Pipeline) -> None:
 def test_autopilot(library: Path, tmp_path: Path) -> None:
     output = Pipeline(library).run_autopilot(output_path=tmp_path / "out" / "album.html")
     assert output.is_file() and output.stat().st_size > 100_000
+
+
+def test_rename_by_date_gives_sortable_names_and_is_idempotent(pipeline: Pipeline) -> None:
+    root = pipeline.root
+    strategy = OrganizationStrategy.RENAME_BY_DATE
+    pipeline.execute_organization(strategy, FileActionMode.MOVE)
+
+    names = sorted(p.name for p in root.glob("*.jpg"))
+    assert "2026-10-15_09-00-00.jpg" in names
+    assert "2026-10-15_09-20-02.jpg" in names
+    assert all(re.fullmatch(r"\d{4}-\d\d-\d\d_\d\d-\d\d-\d\d(_\d+)?\.jpg", n) for n in names)
+    assert pipeline.preview_organization(strategy, FileActionMode.MOVE) == []
+
+    pipeline.undo_last_organization()
+    assert (root / "a_sharp.jpg").is_file()
+
+
+def test_rename_keeps_original_name_when_asked(pipeline: Pipeline) -> None:
+    options = OrganizeOptions(rename_by_date=True, keep_original_name=True)
+    pipeline.execute_organization(
+        OrganizationStrategy.RENAME_BY_DATE, FileActionMode.MOVE, options
+    )
+    assert (pipeline.root / "2026-10-15_09-00-00_a_sharp.jpg").is_file()
+
+
+def test_rename_while_organizing_by_scene(pipeline: Pipeline) -> None:
+    pipeline.execute_organization(
+        OrganizationStrategy.BY_EVENT,
+        FileActionMode.COPY,
+        OrganizeOptions(rename_by_date=True),
+    )
+    copied = [p.name for p in (pipeline.root / "2026-10-15_Morning").iterdir()]
+    assert copied and all(re.match(r"2026-10-15_\d\d-\d\d-\d\d", n) for n in copied)
+
+
+def test_max_per_folder_keeps_the_best_photos(pipeline: Pipeline) -> None:
+    options = OrganizeOptions(max_per_folder=2)
+    strategy = OrganizationStrategy.BY_EVENT
+    skipped = pipeline.skipped_by_limit(strategy, options)
+    assert skipped > 0
+
+    plan = pipeline.preview_organization(strategy, FileActionMode.COPY, options)
+    per_folder: dict[str, list[str]] = {}
+    for transaction in plan:
+        per_folder.setdefault(Path(transaction.destination).parent.name, []).append(
+            Path(transaction.source).name
+        )
+    assert per_folder and all(len(v) <= 2 for v in per_folder.values())
+
+    # The kept photos are the highest scoring ones of each event.
+    scores = {p.name: p.metrics.overall_score for p in pipeline.state.photos.values()}
+    day2 = per_folder["2026-10-16_Morning"]
+    day2_all = [n for n in scores if n.startswith("day2_")]
+    assert sorted(scores[n] for n in day2) == sorted(scores[n] for n in day2_all)[-2:]
+
+
+def test_similar_anywhere_finds_duplicates_far_apart_in_time(
+    tmp_path: Path, make_photo: Callable[..., Path]
+) -> None:
+    make_photo("a.jpg", seed=11, taken=datetime(2026, 1, 1, 10, 0, 0))
+    make_photo("b.jpg", seed=22, taken=datetime(2026, 1, 1, 10, 5, 0))
+    make_photo("c.jpg", seed=11, taken=datetime(2026, 3, 9, 18, 0, 0), blur=0.6)
+    pipe = Pipeline(tmp_path)
+    pipe.scan_and_analyze()
+    assert all(p.is_selected for p in pipe.state.photos.values())
+
+    config = pipe.state.config
+    config.similar_anywhere = True
+    pipe.update_config(config)
+    rejected = [p.name for p in pipe.state.photos.values() if not p.is_selected]
+    assert rejected == ["c.jpg"]
+
+
+def test_print_size_and_stats(pipeline: Pipeline) -> None:
+    photo = next(iter(pipeline.state.photos.values()))
+    assert photo.print_size is not None and photo.print_size.name == "A5"
+    assert 0 < photo.print_score < 1
+
+    stats = pipeline.stats()
+    assert stats.orientations[Orientation.VERTICAL] == 2
+    assert sum(stats.orientations.values()) == stats.keepers
+    assert sum(stats.stars.values()) == stats.keepers
+
+
+def test_album_export_in_hebrew(pipeline: Pipeline) -> None:
+    pipeline.generate_album()
+    html = pipeline.export_album(ExportOptions(language="he")).read_text(encoding="utf-8")
+    assert '<html lang="he">' in html
+    assert "תמונות" in html and "בוקר" in html

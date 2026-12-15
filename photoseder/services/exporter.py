@@ -41,6 +41,7 @@ from jinja2 import Environment, select_autoescape
 
 from photoseder.domain.models import AlbumPage, PhotoItem
 from photoseder.services.interfaces import ExportOptions
+from photoseder.services.labels import event_label, format_date
 from photoseder.services.thumbnails import encode_jpeg, jpeg_data_uri, load_upright_rgb
 
 type ImageSource = Callable[[PhotoItem], str]
@@ -49,7 +50,7 @@ type ImageSource = Callable[[PhotoItem], str]
 _EMBED_JPEG_QUALITY = 90
 
 _TEMPLATE = """<!DOCTYPE html>
-<html lang="en">
+<html lang="{{ lang }}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -238,7 +239,11 @@ class HtmlAlbumExporter:
             rendered_pages.append(
                 {
                     "template": page.template.value,
-                    "chapter_title": page.chapter_title,
+                    "chapter_title": (
+                        event_label(page.chapter_title, options.language)
+                        if page.chapter_title
+                        else None
+                    ),
                     "cells": cells,
                     "number": number if standalone else None,
                 }
@@ -246,9 +251,10 @@ class HtmlAlbumExporter:
 
         cover = None
         if standalone and options.include_cover:
-            cover = {"subtitle": self._cover_subtitle(used)}
+            cover = {"subtitle": self._cover_subtitle(used, options.language)}
         return self._template.render(
             title=options.title,
+            lang=options.language,
             page_w=page_w,
             page_h=page_h,
             fit_w=94 if standalone else 100,
@@ -261,17 +267,21 @@ class HtmlAlbumExporter:
         )
 
     @staticmethod
-    def _cover_subtitle(photos: Sequence[PhotoItem]) -> str:
+    def _cover_subtitle(photos: Sequence[PhotoItem], language: str = "en") -> str:
         """Describe the album on the cover: date range and photo count."""
+        hebrew = language == "he"
         if not photos:
-            return "Empty album"
+            return "אלבום ריק" if hebrew else "Empty album"
         first: datetime = min(p.captured_at for p in photos)
         last: datetime = max(p.captured_at for p in photos)
         if first.date() == last.date():
-            dates = f"{first:%d %B %Y}"
+            dates = format_date(first, language)
         else:
-            dates = f"{first:%d %B %Y} – {last:%d %B %Y}"
-        noun = "photo" if len(photos) == 1 else "photos"
+            dates = f"{format_date(first, language)} – {format_date(last, language)}"
+        if hebrew:
+            noun = "תמונה" if len(photos) == 1 else "תמונות"
+        else:
+            noun = "photo" if len(photos) == 1 else "photos"
         return f"{dates} · {len(photos)} {noun}"
 
     @staticmethod

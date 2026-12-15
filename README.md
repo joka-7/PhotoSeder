@@ -20,8 +20,11 @@ source .venv/bin/activate
 On Windows use `.venv\Scripts\activate` instead.
 
 ```bash
-pip install -r requirements.txt
+pip install -e .
 ```
+
+`-e .` installs PhotoSeder and all its dependencies (it replaces `pip install -r requirements.txt`),
+which also makes the tests importable.
 
 ```bash
 streamlit run photoseder/ui/app.py
@@ -31,12 +34,6 @@ Run the last command from the repository root so `.streamlit/config.toml` is pic
 opens at `http://localhost:8501`. Paste a folder path in the sidebar and press **Open & scan**.
 
 Optional:
-
-```bash
-pip install -e .
-```
-
-makes `photoseder` importable from anywhere, and
 
 ```bash
 pip install pillow-heif
@@ -52,12 +49,23 @@ pytest
 
 ## What it does
 
+The screen is either fully **Hebrew (right to left)** or fully **English**; pick it at the top of the
+sidebar. Every setting has a help tooltip, and the **Guide** tab explains everything on screen.
+
 | Tab | Function |
 |---|---|
-| 1 · Scan, Cull & Curate | Dashboard, filterable gallery, restore/reject, override scene and stars |
-| 2 · Folder Organizer & EXIF Tagger | Four strategies × move/copy/hard link, dry run, execute, undo; write ratings and keywords to EXIF |
-| 3 · Album Builder | One-click album or chapter-by-chapter wizard |
-| 4 · Page Studio & Print Export | Per-page preview, template switch, reorder/move/remove/add photos, export print-ready HTML |
+| 1 · Scan & cull | Statistics (kept/rejected, wide/tall/square, scenery/portrait/group, stars, largest print size), filterable gallery, restore/reject, override type and stars |
+| 2 · Folders & names | Set aside rejects, sort by event or type, collect Best-Of, **rename files to `YYYY-MM-DD_HH-MM-SS`**, **limit the number of photos per folder**; move/copy/hard link, dry run, undo; write ratings and keywords to EXIF |
+| 3 · Album | One-click album or event-by-event; pages are laid out by quality, size and shape |
+| 4 · Edit pages & export | Per-page preview, layout switch, reorder/move/remove/add photos, export print-ready HTML (Hebrew or English) |
+
+**Repeated photos.** Near-identical shots are grouped and only the best one is kept. By default only
+photos taken within the *burst window* are compared; *Find look-alikes even when taken far apart*
+compares every photo with every other.
+
+**Print size.** From the pixel count, each photo gets the largest standard print that stays sharp
+(10x15, 13x18, A5, A4, A3, 50x70 at 150 DPI minimum) and a 0-1 *print score*. A photo with too low a
+score never gets a full album page.
 
 To get a PDF, open the exported HTML in a browser, print (Ctrl/Cmd + P), choose *Save as PDF*, set
 margins to *None* and enable *Background graphics*. The page size (A4 landscape or square) is set

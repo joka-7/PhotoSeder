@@ -38,6 +38,8 @@ from photoseder.domain.models import AnalysisConfig, EventCluster, PhotoItem
 
 BURST_REJECTION_REASON = "Burst duplicate (kept sharper/better version)"
 
+_POPCOUNT = np.array([bin(i).count("1") for i in range(256)], dtype=np.uint8)
+
 _HASH_WIDTH = 9
 _HASH_HEIGHT = 8
 
@@ -97,6 +99,8 @@ class BurstDeduplicator:
             Chronological groups; a photo with no near-duplicate neighbour
             forms a group of one.
         """
+        if config.similar_anywhere:
+            return self._group_by_similarity(photos, config)
         window = timedelta(seconds=config.burst_window_seconds)
         groups: list[list[PhotoItem]] = []
         for photo in _chronological(photos):
@@ -111,6 +115,42 @@ class BurstDeduplicator:
                     continue
             groups.append([photo])
         return groups
+
+    @staticmethod
+    def _group_by_similarity(
+        photos: Sequence[PhotoItem], config: AnalysisConfig
+    ) -> list[list[PhotoItem]]:
+        """Group look-alike photos regardless of when they were taken.
+
+        Every pair whose hashes differ by at most ``burst_hamming_distance``
+        bits is joined (single linkage), so a duplicate saved weeks later or
+        copied into another folder is still found.
+        """
+        ordered = _chronological(photos)
+        count = len(ordered)
+        if count == 0:
+            return []
+        hashes = np.array([p.dhash for p in ordered], dtype=np.uint64)
+        parent = list(range(count))
+
+        def find(index: int) -> int:
+            while parent[index] != index:
+                parent[index] = parent[parent[index]]
+                index = parent[index]
+            return index
+
+        for i in range(count - 1):
+            xor = np.bitwise_xor(hashes[i + 1 :], hashes[i])
+            distances = _POPCOUNT[xor.view(np.uint8).reshape(-1, 8)].sum(axis=1)
+            for offset in np.nonzero(distances <= config.burst_hamming_distance)[0]:
+                a, b = find(i), find(i + 1 + int(offset))
+                if a != b:
+                    parent[b] = a
+
+        buckets: dict[int, list[PhotoItem]] = {}
+        for index, photo in enumerate(ordered):
+            buckets.setdefault(find(index), []).append(photo)
+        return sorted(buckets.values(), key=lambda g: (g[0].captured_at, g[0].rel_path))
 
     def mark_bursts(self, photos: Sequence[PhotoItem], config: AnalysisConfig) -> int:
         """Keep the best photo of every burst and reject the others.

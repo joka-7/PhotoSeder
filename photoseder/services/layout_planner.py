@@ -2,15 +2,16 @@
 
 Algorithm (deterministic greedy pass over a chronological sequence):
     1. A *hero* photo — scene ``LANDSCAPE`` or ``PORTRAIT`` with
-       ``overall_score >= hero_threshold`` — always gets its own
+       ``overall_score >= hero_threshold`` and enough pixels to be printed
+       large (``print_score >= hero_min_print_score``) — always gets its own
        ``HERO_SINGLE`` page.
     2. The photos between heroes form a *run*. A run is cut into pages of up
        to ``max_photos_per_page`` photos:
 
        * four photos become a ``QUAD_GRID`` only when all four are ``GROUP``
          or ``GENERAL`` candids; otherwise the page takes three;
-       * three photos become a ``TRIO_FEATURE`` with the highest-scoring
-         photo moved to the dominant slot;
+       * three photos become a ``TRIO_FEATURE`` with the photo that has the
+         best mix of quality and print size moved to the dominant slot;
        * two photos become ``DUO_HORIZONTAL`` (stacked) when both are
          horizontal, else ``DUO_VERTICAL`` (side by side);
        * one photo becomes a ``HERO_SINGLE``.
@@ -96,7 +97,16 @@ class SmartLayoutPlanner:
     @staticmethod
     def is_hero(photo: PhotoItem, config: AnalysisConfig) -> bool:
         """Return ``True`` when a photo deserves a full page of its own."""
-        return photo.scene in _HERO_SCENES and photo.metrics.overall_score >= config.hero_threshold
+        return (
+            photo.scene in _HERO_SCENES
+            and photo.metrics.overall_score >= config.hero_threshold
+            and photo.print_score >= config.hero_min_print_score
+        )
+
+    @staticmethod
+    def layout_strength(photo: PhotoItem) -> float:
+        """Quality weighted by how large the photo can be shown (0-1)."""
+        return photo.metrics.overall_score * (0.5 + 0.5 * min(1.0, photo.print_score * 2))
 
     def _layout_run(self, run: list[PhotoItem], limit: int) -> list[AlbumPage]:
         """Cut a run of non-hero photos into pages."""
@@ -114,7 +124,7 @@ class SmartLayoutPlanner:
 
             template = self.choose_template(group)
             if template is LayoutTemplate.TRIO_FEATURE:
-                dominant = max(group, key=lambda p: p.metrics.overall_score)
+                dominant = max(group, key=self.layout_strength)
                 group = [dominant, *[p for p in group if p is not dominant]]
             pages.append(self._page(group, template))
         return pages

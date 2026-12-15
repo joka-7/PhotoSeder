@@ -38,6 +38,7 @@ from photoseder.domain.enums import (
     FileActionMode,
     LayoutTemplate,
     OrganizationStrategy,
+    Orientation,
     RejectionCategory,
     SceneType,
 )
@@ -47,6 +48,7 @@ from photoseder.domain.models import (
     EventCluster,
     FileTransaction,
     OperationBatch,
+    OrganizeOptions,
     PhotoItem,
     ProjectState,
     new_id,
@@ -115,6 +117,10 @@ class DashboardStats:
     rejected_manual: int = 0
     heroes: int = 0
     scenes: dict[SceneType, int] = field(default_factory=dict)
+    orientations: dict[Orientation, int] = field(default_factory=dict)
+    stars: dict[int, int] = field(default_factory=dict)
+    print_sizes: dict[str, int] = field(default_factory=dict)
+    average_score: float = 0.0
 
 
 class Pipeline:
@@ -295,6 +301,16 @@ class Pipeline:
             rejected_manual=categories[RejectionCategory.MANUAL],
             heroes=sum(1 for p in keepers if p.star_rating == 5),
             scenes={scene: scenes.get(scene, 0) for scene in SceneType},
+            orientations={
+                o: sum(1 for p in keepers if p.orientation is o) for o in Orientation
+            },
+            stars={n: sum(1 for p in keepers if p.star_rating == n) for n in range(5, 0, -1)},
+            print_sizes=dict(
+                Counter(p.print_size.name if p.print_size else "-" for p in keepers)
+            ),
+            average_score=(
+                sum(p.metrics.overall_score for p in keepers) / len(keepers) if keepers else 0.0
+            ),
         )
 
     # ------------------------------------------------------ manual curation
@@ -336,7 +352,10 @@ class Pipeline:
     # ---------------------------------------------------------- organization
 
     def preview_organization(
-        self, strategy: OrganizationStrategy, mode: FileActionMode
+        self,
+        strategy: OrganizationStrategy,
+        mode: FileActionMode,
+        options: OrganizeOptions | None = None,
     ) -> list[FileTransaction]:
         """Dry run: the exact operations a strategy would perform."""
         batch = self._organizer.organize(
@@ -344,16 +363,26 @@ class Pipeline:
             self._state.clusters,
             strategy,
             mode,
+            options,
             dry_run=True,
         )
         return batch.transactions
 
+    def skipped_by_limit(self, strategy: OrganizationStrategy, options: OrganizeOptions) -> int:
+        """Photos that ``max_per_folder`` would leave out of a strategy."""
+        return self._organizer.skipped_by_limit(
+            list(self._state.photos.values()), self._state.clusters, strategy, options
+        )
+
     def execute_organization(
-        self, strategy: OrganizationStrategy, mode: FileActionMode
+        self,
+        strategy: OrganizationStrategy,
+        mode: FileActionMode,
+        options: OrganizeOptions | None = None,
     ) -> OperationBatch:
         """Execute a strategy and track moved files in the state."""
         batch = self._organizer.organize(
-            list(self._state.photos.values()), self._state.clusters, strategy, mode
+            list(self._state.photos.values()), self._state.clusters, strategy, mode, options
         )
         for transaction in batch.transactions:
             if transaction.executed and transaction.mode is FileActionMode.MOVE:
