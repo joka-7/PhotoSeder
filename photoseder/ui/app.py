@@ -135,6 +135,10 @@ RTL_CSS = """
 [data-baseweb="menu"] { direction: rtl; text-align: right; }
 [data-baseweb="slider"], [data-testid="stDataFrame"], input[type="text"] { direction: ltr; }
 code { direction: ltr; unicode-bidi: embed; }
+/* our own HTML boxes: explicit, so no wrapped line can start on the left */
+.ps-intro, .ps-step, .ps-kpi, .ps-sub, .ps-title, .ps-name, .ps-meta,
+[data-testid="stMarkdownContainer"] { direction: rtl; text-align: right; }
+.ps-chip { direction: ltr; }
 </style>
 """
 
