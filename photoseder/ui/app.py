@@ -118,16 +118,22 @@ MODE_KEYS: dict[FileActionMode, str] = {
 
 RTL_CSS = """
 <style>
-.stApp { direction: rtl; }
-.stApp h1, .stApp h2, .stApp h3, .stApp h4, .stApp h5, .stApp p, .stApp label,
-.stApp li, .stApp [data-testid="stCaptionContainer"],
-.stApp [data-testid="stMetric"], .stApp [data-testid="stAlert"],
-.stApp [data-testid="stExpander"] summary { text-align: right; direction: rtl; }
-.stApp [data-baseweb="tab-list"] { direction: rtl; }
-.stApp [data-baseweb="slider"], .stApp [data-testid="stDataFrame"],
-.stApp input[type="text"] { direction: ltr; }
-.stApp [data-testid="stSidebar"] { direction: rtl; }
-.stApp code { direction: ltr; unicode-bidi: embed; }
+/* Only the page content flips. The pop-up layers (help bubbles, menus) stay
+   left-to-right, otherwise Streamlit places them far from what was clicked. */
+[data-testid="stMainBlockContainer"], [data-testid="stSidebarUserContent"],
+[data-testid="stSidebarHeader"] { direction: rtl; text-align: right; }
+[data-testid="stMainBlockContainer"] h1, [data-testid="stMainBlockContainer"] h2,
+[data-testid="stMainBlockContainer"] h3, [data-testid="stMainBlockContainer"] h4,
+[data-testid="stMainBlockContainer"] h5, [data-testid="stMainBlockContainer"] p,
+[data-testid="stMainBlockContainer"] li, [data-testid="stSidebarUserContent"] p,
+[data-testid="stSidebarUserContent"] label, [data-testid="stSidebarUserContent"] li,
+[data-testid="stSidebarUserContent"] h1, [data-testid="stSidebarUserContent"] h3,
+[data-testid="stCaptionContainer"], [data-testid="stAlert"],
+[data-testid="stExpander"] summary { text-align: right; }
+[data-testid="stTooltipContent"], [data-baseweb="popover"], [data-baseweb="tooltip"],
+[data-baseweb="menu"] { direction: rtl; text-align: right; }
+[data-baseweb="slider"], [data-testid="stDataFrame"], input[type="text"] { direction: ltr; }
+code { direction: ltr; unicode-bidi: embed; }
 </style>
 """
 

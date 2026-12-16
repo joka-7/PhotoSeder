@@ -33,6 +33,18 @@ streamlit run photoseder/ui/app.py
 Run the last command from the repository root so `.streamlit/config.toml` is picked up. The app
 opens at `http://localhost:8501`. Paste a folder path in the sidebar and press **Open & scan**.
 
+### Open it like a desktop program
+
+After `pip install -e .` you can start PhotoSeder in its own window (no address bar) with:
+
+```bash
+photoseder
+```
+
+On Windows you can also double-click `PhotoSeder.bat` in the repository folder, or make a shortcut
+to it on the desktop. It uses Edge or Chrome, which Windows already has, and stops the local
+server when you close the window.
+
 Optional:
 
 ```bash

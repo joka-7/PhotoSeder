@@ -18,6 +18,9 @@ dependencies = [
     "jinja2>=3.1",
 ]
 
+[project.scripts]
+photoseder = "photoseder.launcher:main"
+
 [project.optional-dependencies]
 dev = ["pytest>=8", "ruff>=0.5"]
 heic = ["pillow-heif>=0.16"]
