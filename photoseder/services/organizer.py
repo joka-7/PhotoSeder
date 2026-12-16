@@ -46,6 +46,7 @@ from photoseder.domain.models import (
     EventCluster,
     FileTransaction,
     OperationBatch,
+    OrganizeOptions,
     PhotoItem,
     new_id,
 )
@@ -80,6 +81,7 @@ class FolderOrganizer:
         clusters: Sequence[EventCluster],
         strategy: OrganizationStrategy,
         mode: FileActionMode,
+        options: OrganizeOptions | None = None,
     ) -> list[FileTransaction]:
         """Compute the file operations for a strategy without touching disk.
 
@@ -92,6 +94,12 @@ class FolderOrganizer:
             * ``BY_SCENE``: keepers go to ``Landscapes/``, ``Portraits/``,
               ``Groups/`` or ``General/``.
             * ``BEST_OF_HEROES``: keepers rated 4-5 stars go to ``Best_Of/``.
+            * ``RENAME_BY_DATE``: every photo is renamed in place (always a
+              move) to ``YYYY-MM-DD_HH-MM-SS.ext``.
+
+        With ``options.max_per_folder`` each destination folder receives at
+        most that many photos (counting those already inside it); the
+        best-scoring candidates win.
 
         Photos already located in their target folder are skipped, which
         makes every strategy safe to run repeatedly.
@@ -101,25 +109,39 @@ class FolderOrganizer:
             clusters: Event clusters (used by ``BY_EVENT``).
             strategy: Organization strategy.
             mode: Requested file action.
+            options: Folder limit and renaming switches.
 
         Returns:
             Transactions in deterministic (chronological) order.
         """
+        options = options or OrganizeOptions()
+        renaming = strategy is OrganizationStrategy.RENAME_BY_DATE
+        if renaming:
+            mode = FileActionMode.MOVE
         titles = {cluster.cluster_id: cluster.title for cluster in clusters}
         claimed: set[str] = set()
         transactions: list[FileTransaction] = []
 
         ordered = sorted(photos, key=lambda p: (p.captured_at, p.rel_path))
+        allowed = self._within_folder_limit(ordered, strategy, titles, options)
         for photo in ordered:
-            folder = self._target_folder(photo, strategy, titles)
-            if folder is None:
+            if renaming:
+                folder: str | None = _parent_folder(photo)
+            else:
+                folder = self._target_folder(photo, strategy, titles)
+            if folder is None or photo.photo_id not in allowed:
                 continue
             source = photo.absolute_path(self._root)
             target_dir = self._root / folder if folder else self._root
-            if source.parent == target_dir:
+            rename = renaming or options.rename_by_date
+            if source.parent == target_dir and not rename:
                 continue
 
-            destination = self._free_destination(target_dir / source.name, claimed)
+            name = _dated_name(photo, options.keep_original_name) if rename else source.name
+            destination = self._free_destination(target_dir / name, claimed, own=source)
+            if destination == source:
+                claimed.add(os.path.normcase(str(destination)))
+                continue
             claimed.add(os.path.normcase(str(destination)))
             action, note = mode, ""
             if mode is FileActionMode.HARDLINK and not self._same_volume(source, target_dir):
@@ -135,6 +157,56 @@ class FolderOrganizer:
                 )
             )
         return transactions
+
+    def _within_folder_limit(
+        self,
+        ordered: Sequence[PhotoItem],
+        strategy: OrganizationStrategy,
+        titles: dict[str, str],
+        options: OrganizeOptions,
+    ) -> set[str]:
+        """Ids of the photos that may be placed, honouring ``max_per_folder``."""
+        limit = options.max_per_folder
+        if (
+            limit is None
+            or strategy is OrganizationStrategy.CULL_REJECTED
+            or strategy is OrganizationStrategy.RENAME_BY_DATE
+        ):
+            return {photo.photo_id for photo in ordered}
+
+        by_folder: dict[str, list[PhotoItem]] = {}
+        for photo in ordered:
+            folder = self._target_folder(photo, strategy, titles)
+            if folder is not None:
+                by_folder.setdefault(folder, []).append(photo)
+
+        allowed: set[str] = set()
+        for folder, candidates in by_folder.items():
+            target_dir = self._root / folder if folder else self._root
+            inside = [p for p in candidates if p.absolute_path(self._root).parent == target_dir]
+            outside = [p for p in candidates if p not in inside]
+            outside.sort(key=lambda p: p.metrics.overall_score, reverse=True)
+            room = max(limit - len(inside), 0)
+            allowed.update(p.photo_id for p in outside[:room])
+            allowed.update(p.photo_id for p in inside)
+        return allowed
+
+    def skipped_by_limit(
+        self,
+        photos: Sequence[PhotoItem],
+        clusters: Sequence[EventCluster],
+        strategy: OrganizationStrategy,
+        options: OrganizeOptions,
+    ) -> int:
+        """How many candidate photos ``max_per_folder`` leaves out."""
+        titles = {cluster.cluster_id: cluster.title for cluster in clusters}
+        ordered = sorted(photos, key=lambda p: (p.captured_at, p.rel_path))
+        allowed = self._within_folder_limit(ordered, strategy, titles, options)
+        return sum(
+            1
+            for p in ordered
+            if self._target_folder(p, strategy, titles) is not None and p.photo_id not in allowed
+        )
 
     def _target_folder(
         self,
@@ -171,11 +243,17 @@ class FolderOrganizer:
         return None
 
     @staticmethod
-    def _free_destination(candidate: Path, claimed: set[str]) -> Path:
-        """Return ``candidate`` or the first ``stem_N`` variant that is free."""
+    def _free_destination(candidate: Path, claimed: set[str], own: Path | None = None) -> Path:
+        """Return ``candidate`` or the first ``stem_N`` variant that is free.
+
+        ``own`` is the file being moved: a destination equal to it counts as
+        free, so a file that already has the right name is left alone.
+        """
         destination = candidate
         counter = 0
-        while os.path.lexists(destination) or os.path.normcase(str(destination)) in claimed:
+        while (
+            os.path.lexists(destination) and destination != own
+        ) or os.path.normcase(str(destination)) in claimed:
             counter += 1
             destination = candidate.with_name(f"{candidate.stem}_{counter}{candidate.suffix}")
         return destination
@@ -199,6 +277,7 @@ class FolderOrganizer:
         clusters: Sequence[EventCluster],
         strategy: OrganizationStrategy,
         mode: FileActionMode,
+        options: OrganizeOptions | None = None,
         *,
         dry_run: bool = False,
     ) -> OperationBatch:
@@ -209,6 +288,7 @@ class FolderOrganizer:
             clusters: Event clusters (used by ``BY_EVENT``).
             strategy: Organization strategy.
             mode: Requested file action.
+            options: Folder limit and renaming switches.
             dry_run: When ``True`` only the plan is returned; nothing is
                 written to disk or to the journal.
 
@@ -220,8 +300,8 @@ class FolderOrganizer:
             batch_id=new_id(),
             created_at=datetime.now(),
             strategy=strategy,
-            mode=mode,
-            transactions=self.plan(photos, clusters, strategy, mode),
+            mode=FileActionMode.MOVE if strategy is OrganizationStrategy.RENAME_BY_DATE else mode,
+            transactions=self.plan(photos, clusters, strategy, mode, options),
             dry_run=dry_run,
         )
         if dry_run or not batch.transactions:
@@ -387,6 +467,22 @@ class FolderOrganizer:
         temporary = self._journal_path.with_name(self._journal_path.name + ".tmp")
         temporary.write_text(json.dumps(payload, ensure_ascii=False, indent=1), encoding="utf-8")
         os.replace(temporary, self._journal_path)
+
+
+def _parent_folder(photo: PhotoItem) -> str:
+    """Folder of a photo relative to the project root (``""`` for the root)."""
+    return photo.rel_path.rsplit("/", 1)[0] if "/" in photo.rel_path else ""
+
+
+def _dated_name(photo: PhotoItem, keep_original: bool) -> str:
+    """Build ``YYYY-MM-DD_HH-MM-SS[_old-name].ext`` from the capture time."""
+    suffix = Path(photo.name).suffix.lower()
+    name = f"{photo.captured_at:%Y-%m-%d_%H-%M-%S}"
+    if keep_original:
+        stem = Path(photo.name).stem
+        if not stem.startswith(name):
+            name = f"{name}_{_safe_folder_name(stem)}"
+    return name + suffix
 
 
 def _safe_folder_name(name: str) -> str:

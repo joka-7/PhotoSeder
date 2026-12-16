@@ -12,12 +12,19 @@ Architecture:
     the (already saved) project state. The UI holds no business logic and
     never touches image files except through the thumbnail cache.
 
+    All texts come from :mod:`photoseder.ui.i18n`; the screen is either fully
+    Hebrew (right to left) or fully English. Option lists hold language-neutral
+    values and translate them with ``format_func``, so switching the language
+    does not reset any widget.
+
     Everything runs on the local machine. The app makes no network requests;
     Streamlit's usage telemetry is disabled in ``.streamlit/config.toml``.
 """
 
 from __future__ import annotations
 
+import dataclasses
+import re
 import sys
 from pathlib import Path
 
@@ -32,69 +39,167 @@ from photoseder.domain.enums import (  # noqa: E402
     FileActionMode,
     LayoutTemplate,
     OrganizationStrategy,
+    Orientation,
     PageSize,
     RejectionCategory,
     SceneType,
 )
-from photoseder.domain.models import AnalysisConfig, PhotoItem  # noqa: E402
+from photoseder.domain.models import (  # noqa: E402
+    PRINT_SIZES,
+    OrganizeOptions,
+    PhotoItem,
+)
 from photoseder.orchestrator.pipeline import (  # noqa: E402
     DEFAULT_ALBUM_FILENAME,
     Pipeline,
 )
 from photoseder.services.interfaces import ExportOptions  # noqa: E402
+from photoseder.services.labels import event_label  # noqa: E402
 from photoseder.services.layout_planner import (  # noqa: E402
     MAX_PHOTOS_PER_PAGE,
     compatible_templates,
 )
-from photoseder.services.thumbnails import ThumbnailCache  # noqa: E402
+from photoseder.services.problems import (  # noqa: E402
+    Problem,
+    detect_problems,
+    mark_problem_faces,
+)
+from photoseder.services.thumbnails import ThumbnailCache, jpeg_data_uri  # noqa: E402
+from photoseder.ui.i18n import DEFAULT_LANGUAGE, LANGUAGES, translate  # noqa: E402
 
 GALLERY_COLUMNS = 4
 GALLERY_PAGE_SIZE = 24
 
-FILTER_ALL = "All photos"
-FILTER_KEEPERS = "Keepers"
-FILTER_HEROES = "5-star heroes"
-FILTER_QUALITY = "Rejected: blurry / exposure"
-FILTER_DUPLICATES = "Rejected: burst duplicates"
-FILTER_MANUAL = "Rejected: manually"
-GALLERY_FILTERS = (
-    FILTER_ALL,
-    FILTER_KEEPERS,
-    FILTER_HEROES,
-    FILTER_QUALITY,
-    FILTER_DUPLICATES,
-    FILTER_MANUAL,
+STATUS_ALL = "all"
+STATUS_KEEPERS = "keepers"
+STATUS_HEROES = "heroes"
+STATUS_QUALITY = "quality"
+STATUS_DUPLICATES = "dups"
+STATUS_MANUAL = "manual"
+GALLERY_STATUSES = (
+    STATUS_ALL,
+    STATUS_KEEPERS,
+    STATUS_HEROES,
+    STATUS_QUALITY,
+    STATUS_DUPLICATES,
+    STATUS_MANUAL,
 )
 
-SORT_TIME = "Capture time"
-SORT_BEST = "Score: best first"
-SORT_WORST = "Score: worst first"
+SORT_TIME = "time"
+SORT_BEST = "best"
+SORT_WORST = "worst"
+SORT_SIZE = "size"
+GALLERY_SORTS = (SORT_TIME, SORT_BEST, SORT_WORST, SORT_SIZE)
 
-STRATEGY_HELP: dict[OrganizationStrategy, tuple[str, str]] = {
-    OrganizationStrategy.CULL_REJECTED: (
-        "Cull folder",
-        "Move rejected photos into `_Rejected_Quality/` and "
-        "`_Rejected_Duplicates/`, leaving only keepers in place.",
-    ),
-    OrganizationStrategy.BY_EVENT: (
-        "Organize by event / date",
-        "Sort keepers into one subfolder per event, e.g. `2026-10-15_Morning/`.",
-    ),
-    OrganizationStrategy.BY_SCENE: (
-        "Organize by scene",
-        "Sort keepers into `Landscapes/`, `Portraits/`, `Groups/` and `General/`.",
-    ),
-    OrganizationStrategy.BEST_OF_HEROES: (
-        "Curate Best-Of",
-        "Collect 4-star and 5-star keepers in `Best_Of/`.",
-    ),
+PRINT_SIZE_NAMES = [size.name for size in PRINT_SIZES]
+
+STRATEGY_KEYS: dict[OrganizationStrategy, str] = {
+    OrganizationStrategy.CULL_REJECTED: "st_cull",
+    OrganizationStrategy.BY_EVENT: "st_event",
+    OrganizationStrategy.BY_SCENE: "st_scene",
+    OrganizationStrategy.BEST_OF_HEROES: "st_best",
+    OrganizationStrategy.RENAME_BY_DATE: "st_rename",
 }
 
-MODE_HELP: dict[FileActionMode, str] = {
-    FileActionMode.MOVE: "Move — files leave their current folder",
-    FileActionMode.COPY: "Copy — originals stay, uses extra disk space",
-    FileActionMode.HARDLINK: "Hard link — originals stay, no extra disk space",
+MODE_KEYS: dict[FileActionMode, str] = {
+    FileActionMode.MOVE: "mode_move",
+    FileActionMode.COPY: "mode_copy",
+    FileActionMode.HARDLINK: "mode_link",
 }
+
+RTL_CSS = """
+<style>
+.stApp { direction: rtl; }
+.stApp h1, .stApp h2, .stApp h3, .stApp h4, .stApp h5, .stApp p, .stApp label,
+.stApp li, .stApp [data-testid="stCaptionContainer"],
+.stApp [data-testid="stMetric"], .stApp [data-testid="stAlert"],
+.stApp [data-testid="stExpander"] summary { text-align: right; direction: rtl; }
+.stApp [data-baseweb="tab-list"] { direction: rtl; }
+.stApp [data-baseweb="slider"], .stApp [data-testid="stDataFrame"],
+.stApp input[type="text"] { direction: ltr; }
+.stApp [data-testid="stSidebar"] { direction: rtl; }
+.stApp code { direction: ltr; unicode-bidi: embed; }
+</style>
+"""
+
+
+# ------------------------------------------------------------------ language
+
+
+def lang() -> str:
+    """Return the active interface language (``"he"`` or ``"en"``)."""
+    return st.session_state.get("lang", DEFAULT_LANGUAGE)
+
+
+def lk(name: str) -> str:
+    """Widget key that changes with the language.
+
+    Streamlit keeps showing the old text of a select box whose option labels
+    were translated but whose key did not change; a language-specific key makes
+    the widget start fresh (with its default choice) after a language switch.
+    """
+    return f"{name}:{lang()}"
+
+
+def t(key: str, **values: object) -> str:
+    """Translate ``key`` into the active language."""
+    return translate(lang(), key, **values)
+
+
+def translate_error(error: Exception) -> str:
+    """Show a pipeline error in the active language when it is a known one."""
+    message = str(error)
+    if message.startswith("Only keepers"):
+        return t("err_only_keepers")
+    if message.startswith("A page holds at most"):
+        return t("err_page_full", n=MAX_PHOTOS_PER_PAGE)
+    if "photo(s)" in message and "holds" in message:
+        return t("err_template_small")
+    if message.startswith("The album has no pages"):
+        return t("err_no_pages")
+    return message
+
+
+def reason_text(photo: PhotoItem) -> str:
+    """Explain a rejection in the active language."""
+    reason = photo.rejection_reason or ""
+    number = re.search(r"([0-9]+\.[0-9]+)", reason)
+    value = number.group(1) if number else ""
+    if reason.startswith("Burst duplicate"):
+        return t("reason_dup")
+    if reason.startswith("Rejected manually"):
+        return t("reason_manual")
+    for prefix, key in (
+        ("Overexposed", "reason_expo_over"),
+        ("Underexposed", "reason_expo_under"),
+        ("Low contrast", "reason_expo_low"),
+        ("Blurry", "reason_blur"),
+        ("Low overall quality", "reason_low"),
+    ):
+        if reason.startswith(prefix):
+            return t(key, v=value)
+    return reason or t("rejected")
+
+
+def scene_name(scene: SceneType) -> str:
+    """Translated name of a scene type."""
+    return t(f"scene_{scene.value}")
+
+
+def shape_name(orientation: Orientation) -> str:
+    """Translated name of a frame shape."""
+    return t(f"shape_{orientation.value}")
+
+
+def template_name(template: LayoutTemplate) -> str:
+    """Translated name of an album page layout."""
+    return t(f"tpl_{template.value}")
+
+
+def inject_direction() -> None:
+    """Switch the whole page to right-to-left for Hebrew."""
+    if lang() == "he":
+        st.markdown(RTL_CSS, unsafe_allow_html=True)
 
 
 # --------------------------------------------------------------------- state
@@ -111,7 +216,7 @@ def thumbnails() -> ThumbnailCache:
 
 
 def flash(message: str, kind: str = "success") -> None:
-    """Queue a message to show at the top of the next rerun."""
+    """Queue a message to show at the top of the next rerun (and as a toast)."""
     st.session_state.setdefault("flash", []).append((kind, message))
 
 
@@ -121,16 +226,18 @@ def show_flashes() -> None:
     The messages are drawn inside a container that is created on every run,
     whether or not there is anything to show. That keeps the position of the
     elements below it (notably the tab bar) stable, so Streamlit does not
-    reset the active tab when a message appears or disappears.
+    reset the active tab when a message appears or disappears. Each message is
+    also shown as a toast, which stays visible even when the page is scrolled.
     """
     area = st.container()
     for kind, message in st.session_state.pop("flash", []):
         getattr(area, kind)(message)
+        st.toast(message)
 
 
 def stars_text(count: int) -> str:
     """Render a star rating such as ``★★★★☆``."""
-    return "\u2605" * count + "\u2606" * (5 - count)
+    return "★" * count + "☆" * (5 - count)
 
 
 def relative(path: str, root: Path) -> str:
@@ -141,19 +248,32 @@ def relative(path: str, root: Path) -> str:
         return path
 
 
+def print_size_text(photo: PhotoItem) -> str:
+    """Short text such as ``A4`` for the largest sharp print size."""
+    return photo.print_size.name if photo.print_size else "-"
+
+
 # ------------------------------------------------------------------- sidebar
+
+
+def same_folder(root: Path, text: str) -> bool:
+    """``True`` when the typed path points at the opened folder."""
+    try:
+        return Path(text.strip().strip('"')).expanduser().resolve() == root
+    except OSError:
+        return False
 
 
 def open_folder(folder_text: str) -> None:
     """Open a folder, load its cache and analyze new or changed photos."""
     folder_text = folder_text.strip().strip('"')
     if not folder_text:
-        st.sidebar.error("Enter the path of a folder that contains photos.")
+        st.sidebar.error(t("enter_folder"))
         return
     try:
         pipe = Pipeline(Path(folder_text))
     except (NotADirectoryError, OSError) as exc:
-        st.sidebar.error(f"Cannot open folder: {exc}")
+        st.sidebar.error(t("cannot_open", error=exc))
         return
 
     st.session_state["pipeline"] = pipe
@@ -165,36 +285,44 @@ def open_folder(folder_text: str) -> None:
 
 def run_scan(pipe: Pipeline) -> None:
     """Scan the folder with a progress bar and report the outcome."""
-    bar = st.sidebar.progress(0.0, text="Looking for photos...")
+    bar = st.sidebar.progress(0.0, text=t("looking"))
 
     def report(done: int, total: int, name: str) -> None:
-        bar.progress(done / total, text=f"Analyzing {done}/{total}: {name}")
+        bar.progress(done / total, text=t("analyzing", done=done, total=total, name=name))
 
     result = pipe.scan_and_analyze(report)
     bar.empty()
-    parts = [f"{result.analyzed} analyzed", f"{result.cached} loaded from cache"]
+    parts = [t("scan_analyzed", n=result.analyzed), t("scan_cached", n=result.cached)]
     if result.moved:
-        parts.append(f"{result.moved} re-linked")
+        parts.append(t("scan_moved", n=result.moved))
     if result.removed:
-        parts.append(f"{result.removed} no longer on disk")
-    flash("Scan complete: " + ", ".join(parts) + ".")
+        parts.append(t("scan_removed", n=result.removed))
+    flash(t("scan_done", parts=", ".join(parts)))
     if result.errors:
-        flash(f"{len(result.errors)} file(s) could not be read (see tab 1).", "warning")
+        flash(t("unreadable_flash", n=len(result.errors)), "warning")
 
 
 def render_sidebar() -> None:
-    """Folder selection and analysis thresholds."""
+    """Language, folder selection and analysis settings."""
+    st.sidebar.radio(
+        t("language"),
+        list(LANGUAGES),
+        format_func=LANGUAGES.get,
+        key="lang",
+        horizontal=True,
+    )
     st.sidebar.title("PhotoSeder")
-    st.sidebar.caption("Local-first photo curation. Nothing leaves this computer.")
+    st.sidebar.caption(t("tagline"))
 
     pipe = pipeline()
+    st.session_state.setdefault("folder_text", str(pipe.root) if pipe else "")
     folder_text = st.sidebar.text_input(
-        "Photo folder",
-        value=str(pipe.root) if pipe else "",
-        placeholder=r"e.g. C:\Photos\Trip or /home/me/Pictures/Trip",
-        help="Paste the full path. Subfolders are included; Unicode names work.",
+        t("photo_folder"),
+        key="folder_text",
+        placeholder=t("photo_folder_placeholder"),
+        help=t("photo_folder_help"),
     )
-    label = "Rescan folder" if pipe and str(pipe.root) == folder_text.strip() else "Open & scan"
+    label = t("rescan") if pipe and same_folder(pipe.root, folder_text) else t("open_scan")
     if st.sidebar.button(label, type="primary", width="stretch"):
         open_folder(folder_text)
         st.rerun()
@@ -204,75 +332,87 @@ def render_sidebar() -> None:
         return
 
     config = pipe.state.config
+    st.sidebar.subheader(t("settings_title"))
+    st.sidebar.caption(t("settings_intro"))
     with st.sidebar.form("thresholds"):
-        st.subheader("Quality thresholds")
+        st.markdown(f"**{t('quality_section')}**")
         blur = st.slider(
-            "Blur sensitivity",
-            20,
-            400,
-            int(config.blur_threshold),
-            step=10,
-            help="Laplacian-variance threshold. Higher = stricter: more photos count as blurry.",
+            t("blur"), 20, 400, int(config.blur_threshold), step=10, help=t("blur_help")
         )
         reject = st.slider(
-            "Reject below overall score",
+            t("reject_score"),
             0.20,
             0.70,
             float(config.reject_threshold),
             step=0.01,
+            help=t("reject_score_help"),
         )
         exposure_gate = st.slider(
-            "Reject below exposure score",
+            t("exposure_gate"),
             0.10,
             0.70,
             float(config.exposure_gate),
             step=0.01,
-            help="Rejects badly over/under-exposed photos even when sharp.",
+            help=t("exposure_gate_help"),
         )
         hero = st.slider(
-            "Hero page from score",
+            t("hero"),
             0.60,
             0.95,
             float(config.hero_threshold),
             step=0.01,
-            help="Landscapes and portraits at or above this get a full page.",
+            help=t("hero_help"),
         )
-        st.subheader("Bursts and events")
-        window = st.slider("Burst window (seconds)", 1, 60, int(config.burst_window_seconds))
+        hero_print = st.slider(
+            t("hero_print"),
+            0.0,
+            0.9,
+            float(config.hero_min_print_score),
+            step=0.05,
+            help=t("hero_print_help"),
+        )
+        st.markdown(f"**{t('similar_section')}**")
+        window = st.slider(
+            t("window"), 1, 60, int(config.burst_window_seconds), help=t("window_help")
+        )
         hamming = st.slider(
-            "Burst similarity (max hash distance)",
+            t("hamming"),
             0,
             16,
             int(config.burst_hamming_distance),
-            help="Bits (of 64) by which two shots may differ and still count as the same burst.",
+            help=t("hamming_help"),
+        )
+        similar_anywhere = st.checkbox(
+            t("similar_anywhere"),
+            value=config.similar_anywhere,
+            help=t("similar_anywhere_help"),
         )
         gap = st.slider(
-            "New event after a gap of (hours)",
+            t("gap"),
             0.5,
             12.0,
             float(config.event_gap_hours),
             step=0.5,
+            help=t("gap_help"),
         )
-        if st.form_submit_button("Apply thresholds", width="stretch"):
+        if st.form_submit_button(t("apply"), width="stretch"):
             pipe.update_config(
-                AnalysisConfig(
+                dataclasses.replace(
+                    config,
                     blur_threshold=float(blur),
                     reject_threshold=reject,
                     exposure_gate=exposure_gate,
-                    resolution_target_mp=config.resolution_target_mp,
-                    portrait_face_ratio=config.portrait_face_ratio,
-                    landscape_min_sharpness=config.landscape_min_sharpness,
+                    hero_threshold=hero,
+                    hero_min_print_score=hero_print,
                     burst_window_seconds=float(window),
                     burst_hamming_distance=hamming,
+                    similar_anywhere=similar_anywhere,
                     event_gap_hours=gap,
-                    hero_threshold=hero,
                 )
             )
-            flash("Thresholds applied. Manual decisions were kept.")
+            flash(t("applied"))
             st.rerun()
-    st.sidebar.caption(
-        "Changing thresholds re-scores instantly from cached measurements; no photo is read again."
-    )
+    st.sidebar.caption(t("settings_foot"))
 
 
 # --------------------------------------------------------------- tab 1: cull
@@ -298,46 +438,103 @@ def on_reset_overrides(photo_id: str) -> None:
     pipeline().reset_overrides(photo_id)
 
 
-def filter_photos(photos: list[PhotoItem], status: str, scenes: list[str]) -> list[PhotoItem]:
-    """Apply the gallery's status and scene filters."""
+def filter_photos(
+    photos: list[PhotoItem],
+    status: str,
+    scenes: list[str],
+    shapes: list[str] | None = None,
+    min_stars: int = 1,
+    events: list[str] | None = None,
+    min_print: str | None = None,
+) -> list[PhotoItem]:
+    """Apply the gallery's filters (status, type, shape, stars, event, print size)."""
     predicates = {
-        FILTER_ALL: lambda p: True,
-        FILTER_KEEPERS: lambda p: p.is_selected,
-        FILTER_HEROES: lambda p: p.is_selected and p.star_rating == 5,
-        FILTER_QUALITY: lambda p: p.rejection_category is RejectionCategory.QUALITY,
-        FILTER_DUPLICATES: lambda p: p.rejection_category is RejectionCategory.DUPLICATE,
-        FILTER_MANUAL: lambda p: p.rejection_category is RejectionCategory.MANUAL,
+        STATUS_ALL: lambda p: True,
+        STATUS_KEEPERS: lambda p: p.is_selected,
+        STATUS_HEROES: lambda p: p.is_selected and p.star_rating == 5,
+        STATUS_QUALITY: lambda p: p.rejection_category is RejectionCategory.QUALITY,
+        STATUS_DUPLICATES: lambda p: p.rejection_category is RejectionCategory.DUPLICATE,
+        STATUS_MANUAL: lambda p: p.rejection_category is RejectionCategory.MANUAL,
     }
     matches = predicates[status]
+    needed = PRINT_SIZE_NAMES.index(min_print) if min_print in PRINT_SIZE_NAMES else None
+
+    def print_ok(photo: PhotoItem) -> bool:
+        if needed is None:
+            return True
+        size = photo.print_size
+        return size is not None and PRINT_SIZE_NAMES.index(size.name) >= needed
+
     return [
-        photo for photo in photos if matches(photo) and (not scenes or photo.scene.value in scenes)
+        photo
+        for photo in photos
+        if matches(photo)
+        and (not scenes or photo.scene.value in scenes)
+        and (not shapes or photo.orientation.value in shapes)
+        and photo.star_rating >= min_stars
+        and (not events or photo.cluster_id in events)
+        and print_ok(photo)
     ]
+
+
+def card_image_html(photo: PhotoItem, problems: list[Problem]) -> str | None:
+    """The thumbnail with its problems written on it, as HTML.
+
+    Red labels are defects that lead to rejection, orange ones are warnings; a
+    face whose eyes look closed gets a red frame drawn on the picture itself.
+    """
+    thumb = thumbnails().path_for(photo)
+    if thumb is None:
+        return None
+    try:
+        data = mark_problem_faces(thumb.read_bytes(), photo)
+    except OSError:
+        return None
+    labels = "".join(
+        f'<span style="background:{"#c0392b" if p.is_serious else "#d97706"};color:#fff;'
+        'padding:2px 9px;border-radius:12px;font-size:12px;font-weight:600;'
+        f'box-shadow:0 1px 3px rgba(0,0,0,.4)">{"⛔" if p.is_serious else "⚠"} '
+        f"{t(f'prob_{p.value}')}</span>"
+        for p in problems
+    )
+    border = "3px solid #c0392b" if not photo.is_selected else "3px solid transparent"
+    return (
+        '<div style="position:relative;line-height:0">'
+        f'<img src="{jpeg_data_uri(data)}" alt="{photo.name}" '
+        f'style="width:100%;border-radius:8px;border:{border};box-sizing:border-box">'
+        '<div style="position:absolute;top:8px;left:8px;right:8px;display:flex;'
+        f'flex-wrap:wrap;gap:4px;line-height:1.2;direction:{"rtl" if lang() == "he" else "ltr"}">'
+        f"{labels}</div></div>"
+    )
 
 
 def render_photo_card(photo: PhotoItem) -> None:
     """One gallery card: thumbnail, facts and the curation controls."""
     with st.container(border=True):
-        thumb = thumbnails().path_for(photo)
-        if thumb is not None:
-            st.image(str(thumb), width="stretch")
+        image_html = card_image_html(photo, detect_problems(photo, pipeline().state.config))
+        if image_html is not None:
+            st.markdown(image_html, unsafe_allow_html=True)
         else:
-            st.warning("Preview unavailable")
+            st.warning(t("preview_missing"))
 
         metrics = photo.metrics
         st.markdown(f"**{photo.name}**")
         st.caption(
-            f"{stars_text(photo.star_rating)} · score {metrics.overall_score:.2f} · "
-            f"{photo.captured_at:%Y-%m-%d %H:%M}"
+            f"{stars_text(photo.star_rating)} · {t('score', value=f'{metrics.overall_score:.2f}')}"
+            f" · {photo.captured_at:%Y-%m-%d %H:%M}"
+        )
+        st.caption(
+            f"{shape_name(photo.orientation)} · {scene_name(photo.scene)} · "
+            f"{photo.width}x{photo.height} · {print_size_text(photo)}"
         )
         if photo.is_selected:
-            st.caption(
-                ":green[Keeper]" + (" (restored manually)" if photo.selection_locked else "")
-            )
+            label = t("kept_restored") if photo.selection_locked else t("kept")
+            st.caption(f":green[{label}]")
         else:
-            st.caption(f":red[{photo.rejection_reason or 'Rejected'}]")
+            st.caption(f":red[{reason_text(photo)}]")
 
         st.button(
-            "Reject" if photo.is_selected else "Restore to keepers",
+            t("reject_btn") if photo.is_selected else t("restore_btn"),
             key=f"toggle_{photo.photo_id}",
             on_click=on_toggle_selected,
             args=(photo.photo_id, not photo.is_selected),
@@ -345,46 +542,71 @@ def render_photo_card(photo: PhotoItem) -> None:
             width="stretch",
         )
 
-        scene_key, rating_key = f"scene_{photo.photo_id}", f"rating_{photo.photo_id}"
+        scene_key, rating_key = lk(f"scene_{photo.photo_id}"), f"rating_{photo.photo_id}"
         st.session_state[scene_key] = photo.scene.value
         st.session_state[rating_key] = photo.star_rating
         left, right = st.columns(2)
         left.selectbox(
-            "Scene",
+            t("scene_field"),
             [scene.value for scene in SceneType],
             key=scene_key,
-            format_func=str.capitalize,
+            format_func=lambda value: scene_name(SceneType(value)),
             on_change=on_scene_change,
             args=(photo.photo_id, scene_key),
+            help=t("scene_help"),
         )
         right.selectbox(
-            "Stars",
+            t("stars_field"),
             [5, 4, 3, 2, 1],
             key=rating_key,
             on_change=on_rating_change,
             args=(photo.photo_id, rating_key),
         )
 
-        with st.popover("Details", width="stretch"):
+        with st.popover(t("details"), width="stretch"):
             st.markdown(
                 f"`{photo.rel_path}`  \n"
-                f"{photo.width} x {photo.height} px ({photo.megapixels:.1f} MP), "
-                f"{photo.orientation.value}"
+                + t(
+                    "detail_size",
+                    w=photo.width,
+                    h=photo.height,
+                    mp=f"{photo.megapixels:.1f}",
+                    shape=shape_name(photo.orientation),
+                )
             )
-            st.markdown(
-                f"- Sharpness **{metrics.sharpness:.2f}** "
-                f"(Laplacian variance {metrics.laplacian_variance:.0f})\n"
-                f"- Exposure / contrast **{metrics.exposure:.2f}** "
-                f"(dark clip {metrics.clipped_low:.1%}, bright clip {metrics.clipped_high:.1%})\n"
-                f"- Resolution **{metrics.resolution:.2f}**\n"
-                f"- Faces **{metrics.face_count}** "
-                f"({metrics.face_area_ratio:.1%} of frame), eyes open **{metrics.eyes_open:.2f}**\n"
-                f"- Event `{photo.cluster_id}`"
-                + (f"\n- Part of burst `{photo.burst_id}`" if photo.burst_id else "")
+            print_line = (
+                t("detail_print", size=photo.print_size.name, score=f"{photo.print_score:.2f}")
+                if photo.print_size
+                else t("detail_print_none", score=f"{photo.print_score:.2f}")
             )
+            lines = [
+                t(
+                    "detail_sharp",
+                    v=f"{metrics.sharpness:.2f}",
+                    raw=f"{metrics.laplacian_variance:.0f}",
+                ),
+                t(
+                    "detail_expo",
+                    v=f"{metrics.exposure:.2f}",
+                    low=f"{metrics.clipped_low:.1%}",
+                    high=f"{metrics.clipped_high:.1%}",
+                ),
+                t("detail_res", v=f"{metrics.resolution:.2f}"),
+                print_line,
+                t(
+                    "detail_faces",
+                    n=metrics.face_count,
+                    area=f"{metrics.face_area_ratio:.1%}",
+                    eyes=f"{metrics.eyes_open:.2f}",
+                ),
+                t("detail_event", event=event_label(photo.cluster_id or "-", lang())),
+            ]
+            if photo.burst_id:
+                lines.append(t("detail_burst"))
+            st.markdown("\n".join(f"- {line}" for line in lines))
             locked = photo.scene_locked or photo.rating_locked or photo.selection_locked
             st.button(
-                "Reset to automatic",
+                t("reset_auto"),
                 key=f"reset_{photo.photo_id}",
                 on_click=on_reset_overrides,
                 args=(photo.photo_id,),
@@ -392,57 +614,118 @@ def render_photo_card(photo: PhotoItem) -> None:
             )
 
 
+def render_statistics(pipe: Pipeline) -> None:
+    """Dashboard numbers: counts, shape, type, stars and print sizes."""
+    stats = pipe.stats()
+    top = st.columns(4)
+    top[0].metric(t("total"), stats.total, help=t("total_help"))
+    top[1].metric(t("keepers"), stats.keepers, help=t("keepers_help"))
+    top[2].metric(t("stars5"), stats.heroes, help=t("stars5_help"))
+    top[3].metric(t("avg_score"), f"{stats.average_score:.2f}", help=t("avg_score_help"))
+    rejected = st.columns(4)
+    rejected[0].metric(t("rej_quality"), stats.rejected_quality, help=t("rej_quality_help"))
+    rejected[1].metric(t("rej_dups"), stats.rejected_duplicates, help=t("rej_dups_help"))
+    rejected[2].metric(t("rej_manual"), stats.rejected_manual, help=t("rej_manual_help"))
+
+    shape_col, scene_col = st.columns([4, 5])
+    with shape_col:
+        st.markdown(f"**{t('stats_shape')}**", help=t("shape_help"))
+        cols = st.columns(3)
+        for column, orientation in zip(cols, Orientation, strict=True):
+            column.metric(shape_name(orientation), stats.orientations.get(orientation, 0))
+    with scene_col:
+        st.markdown(f"**{t('stats_scene')}**", help=t("scene_help"))
+        cols = st.columns(4)
+        for column, scene in zip(cols, SceneType, strict=True):
+            column.metric(scene_name(scene), stats.scenes.get(scene, 0))
+
+    stars_col, print_col = st.columns([3, 4])
+    with stars_col:
+        st.markdown(f"**{t('stats_stars')}**")
+        cols = st.columns(5)
+        for column, stars in zip(cols, range(5, 0, -1), strict=True):
+            column.metric("\u2605" * stars, stats.stars.get(stars, 0))
+    with print_col:
+        st.markdown(f"**{t('stats_print')}**", help=t("stats_print_help"))
+        names = [*PRINT_SIZE_NAMES, "-"]
+        cols = st.columns(len(names))
+        for column, name in zip(cols, names, strict=True):
+            column.metric(name, stats.print_sizes.get(name, 0))
+
+
 def render_cull_tab(pipe: Pipeline) -> None:
     """Tab 1: dashboard metrics and the interactive curation gallery."""
-    stats = pipe.stats()
-    cols = st.columns(5)
-    cols[0].metric("Total photos", stats.total)
-    cols[1].metric("Keepers", stats.keepers)
-    cols[2].metric("Rejected (blurry / exposure)", stats.rejected_quality)
-    cols[3].metric("Rejected (duplicates)", stats.rejected_duplicates)
-    cols[4].metric("5-star heroes", stats.heroes)
-
-    scene_cols = st.columns(5)
-    for column, scene in zip(scene_cols, SceneType, strict=False):
-        column.metric(f"{scene.folder_name}", stats.scenes.get(scene, 0))
-    scene_cols[4].metric("Rejected (manually)", stats.rejected_manual)
-    st.caption("Scene counts cover keepers only.")
+    st.caption(t("cull_intro"))
+    render_statistics(pipe)
 
     if pipe.state.unreadable:
-        with st.expander(f"{len(pipe.state.unreadable)} file(s) could not be read"):
+        with st.expander(t("unreadable_title", n=len(pipe.state.unreadable))):
             for rel_path, reason in sorted(pipe.state.unreadable.items()):
                 st.markdown(f"- `{rel_path}` — {reason}")
 
     st.divider()
-    filter_cols = st.columns([2, 2, 2, 1])
-    status = filter_cols[0].selectbox("Show", GALLERY_FILTERS, key="gallery_status")
-    scenes = filter_cols[1].multiselect(
-        "Scene",
-        [scene.value for scene in SceneType],
-        format_func=str.capitalize,
-        key="gallery_scenes",
-        placeholder="All scenes",
+    st.markdown(f"**{t('filters')}**")
+    row1 = st.columns(4)
+    status = row1[0].selectbox(
+        t("f_show"), GALLERY_STATUSES, format_func=lambda s: t(f"f_{s}"), key=lk("gallery_status")
     )
-    order = filter_cols[2].selectbox(
-        "Sort by", (SORT_TIME, SORT_BEST, SORT_WORST), key="gallery_sort"
+    scenes = row1[1].multiselect(
+        t("f_scene"),
+        [scene.value for scene in SceneType],
+        format_func=lambda value: scene_name(SceneType(value)),
+        key=lk("gallery_scenes"),
+        placeholder=t("f_all_scenes"),
+        help=t("scene_help"),
+    )
+    shapes = row1[2].multiselect(
+        t("f_shape"),
+        [o.value for o in Orientation],
+        format_func=lambda value: shape_name(Orientation(value)),
+        key=lk("gallery_shapes"),
+        placeholder=t("f_all_shapes"),
+        help=t("shape_help"),
+    )
+    min_stars = row1[3].selectbox(
+        t("f_stars"), [1, 2, 3, 4, 5], key="gallery_min_stars", format_func=stars_text
+    )
+    row2 = st.columns([3, 2, 2, 1])
+    event_ids = [c.cluster_id for c in pipe.state.clusters]
+    events = row2[0].multiselect(
+        t("f_event"),
+        event_ids,
+        format_func=lambda cid: event_label(cid, lang()),
+        key=lk("gallery_events"),
+        placeholder=t("f_all_events"),
+    )
+    min_print = row2[1].selectbox(
+        t("f_print"),
+        [None, *PRINT_SIZE_NAMES],
+        format_func=lambda name: t("f_print_any") if name is None else name,
+        key=lk("gallery_min_print"),
+        help=t("stats_print_help"),
+    )
+    order = row2[2].selectbox(
+        t("f_sort"), GALLERY_SORTS, format_func=lambda s: t(f"sort_{s}"), key=lk("gallery_sort")
     )
 
-    photos = filter_photos(pipe.state.chronological(), status, scenes)
-    if order != SORT_TIME:
+    photos = filter_photos(
+        pipe.state.chronological(), status, scenes, shapes, min_stars, events, min_print
+    )
+    if order in (SORT_BEST, SORT_WORST):
         photos.sort(key=lambda p: p.metrics.overall_score, reverse=(order == SORT_BEST))
+    elif order == SORT_SIZE:
+        photos.sort(key=lambda p: (p.width * p.height), reverse=True)
     if not photos:
-        st.info("No photos match this filter.")
+        st.info(t("no_match"))
         return
 
     page_count = (len(photos) - 1) // GALLERY_PAGE_SIZE + 1
     current = min(st.session_state.get("gallery_page", 1), page_count)
     st.session_state["gallery_page"] = current
-    filter_cols[3].number_input(
-        f"Page (of {page_count})", 1, page_count, key="gallery_page", step=1
-    )
+    row2[3].number_input(t("page_of", n=page_count), 1, page_count, key="gallery_page", step=1)
     start = (current - 1) * GALLERY_PAGE_SIZE
     visible = photos[start : start + GALLERY_PAGE_SIZE]
-    st.caption(f"Showing {start + 1}-{start + len(visible)} of {len(photos)} photos.")
+    st.caption(t("showing", a=start + 1, b=start + len(visible), c=len(photos)))
 
     for row_start in range(0, len(visible), GALLERY_COLUMNS):
         columns = st.columns(GALLERY_COLUMNS)
@@ -456,61 +739,109 @@ def render_cull_tab(pipe: Pipeline) -> None:
 # ----------------------------------------------------------- tab 2: organize
 
 
+def organize_options(strategy: OrganizationStrategy) -> OrganizeOptions:
+    """Draw the folder options and return what the user chose."""
+    cull = strategy is OrganizationStrategy.CULL_REJECTED
+    renaming = strategy is OrganizationStrategy.RENAME_BY_DATE
+    if cull:
+        return OrganizeOptions()
+
+    st.markdown(f"**{t('options')}**")
+    max_per_folder: int | None = None
+    if not renaming:
+        limit_cols = st.columns([3, 2])
+        if limit_cols[0].checkbox(t("limit_on"), key="organize_limit_on", help=t("limit_on_help")):
+            max_per_folder = int(
+                limit_cols[1].number_input(
+                    t("limit_n"), 1, 100_000, 30, key="organize_limit_n", help=t("limit_n_help")
+                )
+            )
+    rename = renaming or st.checkbox(
+        t("rename_on"), key="organize_rename", help=t("rename_on_help")
+    )
+    keep_old = bool(rename) and st.checkbox(
+        t("rename_keep"), key="organize_keep", help=t("rename_keep_help")
+    )
+    return OrganizeOptions(
+        max_per_folder=max_per_folder, rename_by_date=bool(rename), keep_original_name=keep_old
+    )
+
+
 def render_organize_tab(pipe: Pipeline) -> None:
     """Tab 2: folder organization with dry run, undo and EXIF tagging."""
-    st.subheader("Organize folders")
+    st.caption(t("org_intro"))
+    st.subheader(t("org_header"))
     left, right = st.columns(2)
     strategy = left.selectbox(
-        "Strategy",
+        t("strategy"),
         list(OrganizationStrategy),
-        format_func=lambda s: STRATEGY_HELP[s][0],
-        key="organize_strategy",
+        format_func=lambda s: t(STRATEGY_KEYS[s]),
+        key=lk("organize_strategy"),
     )
-    left.caption(STRATEGY_HELP[strategy][1])
+    left.caption(t(f"{STRATEGY_KEYS[strategy]}_help"))
+    renaming = strategy is OrganizationStrategy.RENAME_BY_DATE
     mode = right.selectbox(
-        "File action",
+        t("mode"),
         list(FileActionMode),
-        format_func=lambda m: MODE_HELP[m],
-        key="organize_mode",
+        format_func=lambda m: t(MODE_KEYS[m]),
+        key=lk("organize_mode"),
+        help=t("mode_help"),
+        disabled=renaming,
     )
-    if strategy is OrganizationStrategy.CULL_REJECTED and mode is not FileActionMode.MOVE:
-        right.caption(
-            "Culling normally uses Move; with Copy or Hard link the rejected "
-            "photos also stay in the main folder."
-        )
+    if renaming:
+        right.caption(t("mode_fixed_rename"))
+    elif strategy is OrganizationStrategy.CULL_REJECTED and mode is not FileActionMode.MOVE:
+        right.caption(t("mode_cull_note"))
     else:
-        right.caption("Existing files are never overwritten; clashes get a `_1` suffix.")
+        right.caption(t("mode_safe"))
 
-    signature = (strategy, mode)
+    options = organize_options(strategy)
+    if options.max_per_folder is not None:
+        skipped = pipe.skipped_by_limit(strategy, options)
+        if skipped:
+            st.caption(t("limit_note", n=skipped))
+
+    signature = (strategy, mode, options)
     buttons = st.columns(3)
-    if buttons[0].button("Preview (Dry Run)", width="stretch"):
-        st.session_state["preview"] = (signature, pipe.preview_organization(strategy, mode))
-    if buttons[1].button("Execute Organization", type="primary", width="stretch"):
-        batch = pipe.execute_organization(strategy, mode)
+    if buttons[0].button(t("preview_btn"), width="stretch"):
+        st.session_state["preview"] = (
+            signature,
+            pipe.preview_organization(strategy, mode, options),
+        )
+    if buttons[1].button(t("run_btn"), type="primary", width="stretch"):
+        batch = pipe.execute_organization(strategy, mode, options)
         st.session_state.pop("preview", None)
         failed = len(batch.transactions) - batch.executed_count
         if not batch.transactions:
-            flash("Nothing to do: every photo is already in place.", "info")
+            flash(t("nothing_to_do"), "info")
         else:
+            extra = t("done_skipped", n=failed) if failed else ""
             flash(
-                f"{STRATEGY_HELP[strategy][0]}: {batch.executed_count} file(s) processed"
-                + (f", {failed} skipped (see the journal notes)." if failed else ".")
+                t(
+                    "done_flash",
+                    name=t(STRATEGY_KEYS[strategy]),
+                    n=batch.executed_count,
+                    extra=extra,
+                )
             )
         st.rerun()
     if buttons[2].button(
-        "Undo Last Organization",
+        t("undo_btn"),
         width="stretch",
         disabled=not pipe.can_undo_organization(),
-        help="Reverts the most recent batch using the transaction journal.",
+        help=t("undo_help"),
     ):
         batch = pipe.undo_last_organization()
         st.session_state.pop("preview", None)
         if batch is not None:
-            kept = batch.executed_count
+            stuck = batch.executed_count
             flash(
-                f"Undone: {STRATEGY_HELP[batch.strategy][0]} "
-                f"({len(batch.transactions) - kept} file(s) restored"
-                + (f", {kept} could not be reverted)." if kept else ").")
+                t(
+                    "undone_flash",
+                    name=t(STRATEGY_KEYS[batch.strategy]),
+                    n=len(batch.transactions) - stuck,
+                    extra=t("undone_stuck", n=stuck) if stuck else "",
+                )
             )
         st.rerun()
 
@@ -518,39 +849,31 @@ def render_organize_tab(pipe: Pipeline) -> None:
     if stored and stored[0] == signature:
         transactions = stored[1]
         if not transactions:
-            st.info("Dry run: nothing to do — every photo is already in place.")
+            st.info(t("dry_nothing"))
         else:
-            st.markdown(
-                f"**Dry run: {len(transactions)} planned operation(s).** "
-                "Nothing has changed on disk yet."
-            )
+            st.markdown(t("dry_title", n=len(transactions)))
             st.dataframe(
                 [
                     {
-                        "Action": t.mode.value,
-                        "Source": relative(t.source, pipe.root),
-                        "Destination": relative(t.destination, pipe.root),
-                        "Note": t.note,
+                        t("col_action"): t(f"action_{tx.mode.value}"),
+                        t("col_source"): relative(tx.source, pipe.root),
+                        t("col_dest"): relative(tx.destination, pipe.root),
+                        t("col_note"): tx.note,
                     }
-                    for t in transactions
+                    for tx in transactions
                 ],
                 width="stretch",
                 hide_index=True,
             )
 
     st.divider()
-    st.subheader("Write ratings & tags to EXIF")
-    st.caption(
-        "Writes the star rating (EXIF Rating / RatingPercent) and the keywords "
-        "scene, quality tier and event (XPKeywords, ImageDescription) into each "
-        "JPEG. Only the metadata block is replaced; image pixels are not "
-        "re-encoded. Other formats are skipped."
-    )
-    if st.button("Write Ratings & Tags to EXIF", type="primary"):
-        bar = st.progress(0.0, text="Writing metadata...")
+    st.subheader(t("exif_header"))
+    st.caption(t("exif_text"))
+    if st.button(t("exif_btn"), type="primary"):
+        bar = st.progress(0.0, text=t("exif_progress"))
         report = pipe.write_metadata(
             lambda done, total, name: bar.progress(
-                done / total, text=f"Tagging {done}/{total}: {name}"
+                done / total, text=t("exif_item", done=done, total=total, name=name)
             )
         )
         bar.empty()
@@ -558,11 +881,11 @@ def render_organize_tab(pipe: Pipeline) -> None:
     report = st.session_state.get("metadata_report")
     if report is not None:
         cols = st.columns(3)
-        cols[0].metric("Written", report.written)
-        cols[1].metric("Skipped (not JPEG)", report.skipped)
-        cols[2].metric("Failed", report.failed)
+        cols[0].metric(t("exif_written"), report.written)
+        cols[1].metric(t("exif_skipped"), report.skipped)
+        cols[2].metric(t("exif_failed"), report.failed)
         if report.failures:
-            with st.expander("Failures"):
+            with st.expander(t("failures")):
                 for rel_path, reason in report.failures.items():
                     st.markdown(f"- `{rel_path}` — {reason}")
 
@@ -571,33 +894,48 @@ def render_organize_tab(pipe: Pipeline) -> None:
 
 
 def render_album_tab(pipe: Pipeline) -> None:
-    """Tab 3: one-click album generation and the per-chapter wizard."""
+    """Tab 3: one-click album generation and the per-event wizard."""
+    st.caption(t("album_intro"))
     keepers = pipe.keepers()
     if not keepers:
-        st.info("There are no keepers yet. Scan a folder and curate it in tab 1.")
+        st.info(t("no_keepers"))
         return
 
     left, right = st.columns(2)
     max_per_page = left.slider(
-        "Maximum photos per page", 1, MAX_PHOTOS_PER_PAGE, 4, key="album_max_per_page"
+        t("max_page"),
+        1,
+        MAX_PHOTOS_PER_PAGE,
+        4,
+        key="album_max_per_page",
+        help=t("max_page_help"),
     )
     chapter_breaks = right.checkbox(
-        "Start every event on a new page (chapter breaks)",
+        t("chapter_breaks"),
         value=True,
         key="album_chapter_breaks",
+        help=t("chapter_breaks_help"),
     )
 
-    st.subheader("Auto-Pilot")
-    st.caption(f"Lays out all {len(keepers)} keepers in one step. Replaces the current album.")
-    if st.button("Generate entire album", type="primary"):
+    st.subheader(t("autopilot"))
+    st.caption(t("autopilot_text", n=len(keepers)))
+    if st.button(t("autopilot_btn"), type="primary"):
         pages = pipe.generate_album(max_per_page, chapter_breaks)
         st.session_state["page_number"] = 1
-        flash(f"Album generated: {len(pages)} page(s). Fine-tune it in tab 4.")
+        flash(t("album_built", n=len(pages)))
         st.rerun()
 
+    total_pages = len(pipe.state.pages)
+    if total_pages:
+        unused = len(pipe.unused_keepers())
+        st.success(
+            t("album_status", n=total_pages)
+            + (t("album_unplaced", n=unused) if unused else t("album_all_placed"))
+        )
+
     st.divider()
-    st.subheader("Step-by-step wizard")
-    st.caption("Build or rebuild one chapter at a time; other chapters are left untouched.")
+    st.subheader(t("wizard"))
+    st.caption(t("wizard_text"))
     built = pipe.chapters_built()
     clusters = [c for c in pipe.state.clusters if pipe.keepers(c.cluster_id)]
     pages_per_cluster: dict[str, int] = {}
@@ -608,12 +946,12 @@ def render_album_tab(pipe: Pipeline) -> None:
     st.dataframe(
         [
             {
-                "Chapter": cluster.title,
-                "From": f"{cluster.start:%Y-%m-%d %H:%M}",
-                "To": f"{cluster.end:%H:%M}",
-                "Keepers": len(pipe.keepers(cluster.cluster_id)),
-                "Pages": pages_per_cluster.get(cluster.cluster_id, 0),
-                "Status": "Built" if cluster.cluster_id in built else "Not built",
+                t("col_chapter"): event_label(cluster.title, lang()),
+                t("col_from"): f"{cluster.start:%Y-%m-%d %H:%M}",
+                t("col_to"): f"{cluster.end:%H:%M}",
+                t("col_keepers"): len(pipe.keepers(cluster.cluster_id)),
+                t("col_pages"): pages_per_cluster.get(cluster.cluster_id, 0),
+                t("col_status"): t("built") if cluster.cluster_id in built else t("not_built"),
             }
             for cluster in clusters
         ],
@@ -624,36 +962,26 @@ def render_album_tab(pipe: Pipeline) -> None:
     pending = [c for c in clusters if c.cluster_id not in built]
     cols = st.columns([2, 1, 1, 1])
     chosen = cols[0].selectbox(
-        "Chapter",
+        t("col_chapter"),
         [c.cluster_id for c in clusters],
-        format_func=lambda cid: next(c.title for c in clusters if c.cluster_id == cid),
-        key="wizard_chapter",
+        format_func=lambda cid: event_label(
+            next(c.title for c in clusters if c.cluster_id == cid), lang()
+        ),
+        key=lk("wizard_chapter"),
         label_visibility="collapsed",
     )
-    if cols[1].button("Build this chapter", width="stretch"):
+    if cols[1].button(t("build_this"), width="stretch"):
         pages = pipe.generate_chapter(chosen, max_per_page)
-        flash(f"Chapter {chosen}: {len(pages)} page(s).")
+        flash(t("chapter_flash", name=event_label(chosen, lang()), n=len(pages)))
         st.rerun()
-    if cols[2].button("Build next unbuilt", width="stretch", disabled=not pending):
+    if cols[2].button(t("build_next"), width="stretch", disabled=not pending):
         pages = pipe.generate_chapter(pending[0].cluster_id, max_per_page)
-        flash(f"Chapter {pending[0].title}: {len(pages)} page(s).")
+        flash(t("chapter_flash", name=event_label(pending[0].title, lang()), n=len(pages)))
         st.rerun()
-    if cols[3].button("Clear album", width="stretch", disabled=not pipe.state.pages):
+    if cols[3].button(t("clear_album"), width="stretch", disabled=not pipe.state.pages):
         pipe.clear_album()
-        flash("Album cleared.", "info")
+        flash(t("album_cleared"), "info")
         st.rerun()
-
-    total_pages = len(pipe.state.pages)
-    if total_pages:
-        unused = len(pipe.unused_keepers())
-        st.success(
-            f"The album has {total_pages} page(s)"
-            + (
-                f"; {unused} keeper(s) are not placed yet."
-                if unused
-                else "; every keeper is placed."
-            )
-        )
 
 
 # ------------------------------------------------------------- tab 4: studio
@@ -662,11 +990,12 @@ def render_album_tab(pipe: Pipeline) -> None:
 def export_options() -> ExportOptions:
     """Read the export settings from the studio widgets."""
     return ExportOptions(
-        title=st.session_state.get("export_title") or "PhotoSeder Album",
-        page_size=PageSize(st.session_state.get("export_page_size", PageSize.A4_LANDSCAPE)),
+        title=st.session_state.get("export_title") or t("default_title"),
+        page_size=PageSize(st.session_state.get(lk("export_page_size"), PageSize.A4_LANDSCAPE)),
         embed_images=st.session_state.get("export_embed", True),
         crop_to_fill=st.session_state.get("export_crop", True),
         include_cover=st.session_state.get("export_cover", True),
+        language=lang(),
     )
 
 
@@ -675,7 +1004,7 @@ def on_template_change(page_id: str, key: str) -> None:
     try:
         pipeline().set_page_template(page_id, LayoutTemplate(st.session_state[key]))
     except ValueError as exc:
-        flash(str(exc), "error")
+        flash(translate_error(exc), "error")
 
 
 def on_page_action(action: str, page_id: str, photo_id: str = "", offset: int = 0) -> None:
@@ -702,7 +1031,7 @@ def on_page_action(action: str, page_id: str, photo_id: str = "", offset: int = 
             case "auto_template":
                 pipe.reset_page_template(page_id)
     except (ValueError, KeyError) as exc:
-        flash(str(exc), "error")
+        flash(translate_error(exc), "error")
 
 
 def on_step_page(offset: int) -> None:
@@ -714,7 +1043,7 @@ def render_studio_tab(pipe: Pipeline) -> None:
     """Tab 4: page-by-page editor and print export."""
     pages = pipe.state.pages
     if not pages:
-        st.info("The album is empty. Generate it in tab 3 first.")
+        st.info(t("studio_empty"))
         return
 
     page_count = len(pages)
@@ -723,18 +1052,22 @@ def render_studio_tab(pipe: Pipeline) -> None:
 
     nav = st.columns([1, 2, 1, 4])
     nav[0].button(
-        "Previous", on_click=on_step_page, args=(-1,), disabled=number <= 1, width="stretch"
+        t("prev"), on_click=on_step_page, args=(-1,), disabled=number <= 1, width="stretch"
     )
     nav[1].number_input(
-        "Page", 1, page_count, key="page_number", step=1, label_visibility="collapsed"
+        t("page"), 1, page_count, key="page_number", step=1, label_visibility="collapsed"
     )
     nav[2].button(
-        "Next", on_click=on_step_page, args=(1,), disabled=number >= page_count, width="stretch"
+        t("next"), on_click=on_step_page, args=(1,), disabled=number >= page_count, width="stretch"
     )
     page = pages[number - 1]
     nav[3].markdown(
-        f"**Page {number} of {page_count}** · {page.template.label}"
-        + (f" · chapter `{page.cluster_id}`" if page.cluster_id else "")
+        t("page_x_of", n=number, total=page_count, template=template_name(page.template))
+        + (
+            t("chapter_tag", name=f"`{event_label(page.cluster_id, lang())}`")
+            if page.cluster_id
+            else ""
+        )
     )
 
     preview_col, edit_col = st.columns([3, 2])
@@ -744,19 +1077,19 @@ def render_studio_tab(pipe: Pipeline) -> None:
 
     with edit_col:
         options = compatible_templates(len(page.photo_ids))
-        template_key = f"template_{page.page_id}"
+        template_key = lk(f"template_{page.page_id}")
         st.session_state[template_key] = page.template.value
         st.selectbox(
-            "Layout template",
+            t("layout"),
             [template.value for template in options],
             key=template_key,
-            format_func=lambda value: LayoutTemplate(value).label,
+            format_func=lambda value: template_name(LayoutTemplate(value)),
             on_change=on_template_change,
             args=(page.page_id, template_key),
-            help="Templates that can hold this page's photos.",
+            help=t("layout_help"),
         )
         st.button(
-            "Use automatic layout",
+            t("auto_layout"),
             on_click=on_page_action,
             args=("auto_template", page.page_id),
             disabled=not page.template_locked,
@@ -764,7 +1097,7 @@ def render_studio_tab(pipe: Pipeline) -> None:
         )
         cols = st.columns(3)
         cols[0].button(
-            "Page earlier",
+            t("page_earlier"),
             on_click=on_page_action,
             args=("move_page", page.page_id),
             kwargs={"offset": -1},
@@ -772,7 +1105,7 @@ def render_studio_tab(pipe: Pipeline) -> None:
             width="stretch",
         )
         cols[1].button(
-            "Page later",
+            t("page_later"),
             on_click=on_page_action,
             args=("move_page", page.page_id),
             kwargs={"offset": 1},
@@ -780,16 +1113,16 @@ def render_studio_tab(pipe: Pipeline) -> None:
             width="stretch",
         )
         cols[2].button(
-            "Delete page",
+            t("delete_page"),
             on_click=on_page_action,
             args=("delete_page", page.page_id),
             width="stretch",
-            help="Photos return to the unused keeper pool.",
+            help=t("delete_page_help"),
         )
 
-    st.markdown("##### Photos on this page")
+    st.markdown(f"##### {t('photos_on_page')}")
     other_pages = {
-        f"Page {index}": other.page_id
+        t("page_n", n=index): other.page_id
         for index, other in enumerate(pages, start=1)
         if other.page_id != page.page_id and len(other.photo_ids) < MAX_PHOTOS_PER_PAGE
     }
@@ -800,11 +1133,12 @@ def render_studio_tab(pipe: Pipeline) -> None:
         if thumb is not None:
             row[0].image(str(thumb), width="stretch")
         row[1].markdown(
-            f"**Slot {slot + 1}** · {photo.name}  \n"
-            f"{stars_text(photo.star_rating)} · {photo.scene.label} · {photo.orientation.value}"
+            f"**{t('slot', n=slot + 1)}** · {photo.name}  \n"
+            f"{stars_text(photo.star_rating)} · {scene_name(photo.scene)} · "
+            f"{shape_name(photo.orientation)} · {print_size_text(photo)}"
         )
         row[2].button(
-            "Earlier",
+            t("earlier"),
             key=f"up_{photo_id}",
             on_click=on_page_action,
             args=("reorder", page.page_id, photo_id, -1),
@@ -812,7 +1146,7 @@ def render_studio_tab(pipe: Pipeline) -> None:
             width="stretch",
         )
         row[3].button(
-            "Later",
+            t("later"),
             key=f"down_{photo_id}",
             on_click=on_page_action,
             args=("reorder", page.page_id, photo_id, 1),
@@ -820,13 +1154,13 @@ def render_studio_tab(pipe: Pipeline) -> None:
             width="stretch",
         )
         target_label = row[4].selectbox(
-            "Move to",
-            list(other_pages) or ["No page with free space"],
-            key=f"target_{photo_id}",
+            t("move_to"),
+            list(other_pages) or [t("no_free_page")],
+            key=lk(f"target_{photo_id}"),
             label_visibility="collapsed",
         )
         row[5].button(
-            "Move",
+            t("move"),
             key=f"move_{photo_id}",
             on_click=on_page_action,
             args=("move", other_pages.get(target_label, ""), photo_id),
@@ -834,7 +1168,7 @@ def render_studio_tab(pipe: Pipeline) -> None:
             width="stretch",
         )
         row[6].button(
-            "Remove",
+            t("remove"),
             key=f"remove_{photo_id}",
             on_click=on_page_action,
             args=("remove", page.page_id, photo_id),
@@ -842,37 +1176,37 @@ def render_studio_tab(pipe: Pipeline) -> None:
         )
 
     unused = pipe.unused_keepers()
-    st.markdown(f"##### Unused keepers ({len(unused)})")
+    st.markdown(f"##### {t('unused', n=len(unused))}")
     if unused:
         by_id = {photo.photo_id: photo for photo in unused}
         pool = st.columns([1, 3, 2, 2])
         chosen = pool[1].selectbox(
-            "Keeper",
+            t("pool_photo"),
             list(by_id),
             format_func=lambda pid: " · ".join(
-                (by_id[pid].name, stars_text(by_id[pid].star_rating), by_id[pid].scene.label)
+                (by_id[pid].name, stars_text(by_id[pid].star_rating), scene_name(by_id[pid].scene))
             ),
-            key="pool_choice",
+            key=lk("pool_choice"),
             label_visibility="collapsed",
         )
         thumb = thumbnails().path_for(by_id[chosen])
         if thumb is not None:
             pool[0].image(str(thumb), width="stretch")
         pool[2].button(
-            "Add to this page",
+            t("add_here"),
             on_click=on_page_action,
             args=("add", page.page_id, chosen),
             disabled=len(page.photo_ids) >= MAX_PHOTOS_PER_PAGE,
             width="stretch",
         )
         pool[3].button(
-            "New page after this one",
+            t("new_page_after"),
             on_click=on_page_action,
             args=("new_page", page.page_id, chosen),
             width="stretch",
         )
     else:
-        st.caption("Every keeper is placed in the album.")
+        st.caption(t("all_placed"))
 
     st.divider()
     render_export_section(pipe)
@@ -880,54 +1214,40 @@ def render_studio_tab(pipe: Pipeline) -> None:
 
 def render_export_section(pipe: Pipeline) -> None:
     """Export settings and the print-ready HTML export button."""
-    st.subheader("Print export")
+    st.subheader(t("export_header"))
     cols = st.columns([2, 2, 2])
-    cols[0].text_input("Album title", value="PhotoSeder Album", key="export_title")
+    cols[0].text_input(t("album_title"), value=t("default_title"), key="export_title")
     cols[1].selectbox(
-        "Page format",
+        t("page_format"),
         [size.value for size in PageSize],
-        format_func=lambda value: PageSize(value).label,
-        key="export_page_size",
+        format_func=lambda value: t(f"size_{value}"),
+        key=lk("export_page_size"),
     )
-    cols[2].text_input("File name", value=DEFAULT_ALBUM_FILENAME, key="export_filename")
+    cols[2].text_input(t("file_name"), value=DEFAULT_ALBUM_FILENAME, key="export_filename")
     toggles = st.columns(3)
-    toggles[0].checkbox(
-        "Embed photos (single self-contained file)",
-        value=True,
-        key="export_embed",
-        help="Off: the HTML links to the original files and breaks if they move.",
-    )
-    toggles[1].checkbox(
-        "Crop photos to fill their cell",
-        value=True,
-        key="export_crop",
-        help="Off: whole photos are shown with white space around them.",
-    )
-    toggles[2].checkbox("Add a cover page", value=True, key="export_cover")
+    toggles[0].checkbox(t("embed"), value=True, key="export_embed", help=t("embed_help"))
+    toggles[1].checkbox(t("crop"), value=True, key="export_crop", help=t("crop_help"))
+    toggles[2].checkbox(t("cover"), value=True, key="export_cover")
 
-    if st.button("Export print-ready album (HTML)", type="primary"):
+    if st.button(t("export_btn"), type="primary"):
         name = Path(st.session_state["export_filename"].strip() or DEFAULT_ALBUM_FILENAME).name
         if not name.lower().endswith((".html", ".htm")):
             name += ".html"
-        with st.spinner("Rendering album..."):
+        with st.spinner(t("rendering")):
             try:
                 output = pipe.export_album(export_options(), pipe.root / name)
             except (ValueError, OSError) as exc:
-                st.error(f"Export failed: {exc}")
+                st.error(t("export_failed", error=translate_error(exc)))
                 return
         st.session_state["export_path"] = str(output)
 
     exported = st.session_state.get("export_path")
     if exported and Path(exported).is_file():
         size_mb = Path(exported).stat().st_size / 1_048_576
-        st.success(f"Album saved to `{exported}` ({size_mb:.1f} MB).")
-        st.caption(
-            "Open the file in your browser and print it (Ctrl/Cmd + P) → "
-            '"Save as PDF". Set margins to *None* and enable *Background '
-            "graphics*; the page size is set by the document."
-        )
+        st.success(t("export_saved", path=exported, mb=f"{size_mb:.1f}"))
+        st.caption(t("export_tip"))
         st.download_button(
-            "Download a copy",
+            t("download_copy"),
             data=Path(exported).read_bytes(),
             file_name=Path(exported).name,
             mime="text/html",
@@ -940,25 +1260,17 @@ def render_export_section(pipe: Pipeline) -> None:
 def render_welcome() -> None:
     """Landing view shown before a folder is opened."""
     st.title("PhotoSeder")
-    st.markdown(
-        "Smart photo curation, folder organization, EXIF tagging and album "
-        "building — **100% on this computer**. No photo, path or piece of "
-        "metadata is ever sent anywhere.\n\n"
-        "**To begin**, paste the path of a photo folder in the sidebar and "
-        "press **Open & scan**.\n\n"
-        "1. **Scan, Cull & Curate** — blurry, badly exposed and burst-duplicate "
-        "photos are set aside; you can restore any of them.\n"
-        "2. **Organize & Tag** — sort files into folders with a dry run and "
-        "one-click undo; write ratings and keywords into EXIF.\n"
-        "3. **Album Builder** — lay out the keepers automatically.\n"
-        "4. **Page Studio & Export** — adjust pages and export a print-ready album."
-    )
+    st.markdown(t("welcome"))
+    with st.expander(t("guide_title")):
+        st.markdown(t("guide"))
 
 
 def main() -> None:
     """Application entry point."""
     st.set_page_config(page_title="PhotoSeder", layout="wide")
+    st.session_state.setdefault("lang", DEFAULT_LANGUAGE)
     render_sidebar()
+    inject_direction()
 
     pipe = pipeline()
     if pipe is None:
@@ -966,21 +1278,22 @@ def main() -> None:
         return
 
     st.title("PhotoSeder")
-    st.caption(f"Folder: `{pipe.root}`")
+    st.caption(f"{t('folder')}: `{pipe.root}`")
     show_flashes()
 
     if not pipe.state.photos:
-        st.warning("No photos were found in this folder.")
+        st.warning(t("no_photos"))
         if pipe.state.unreadable:
             st.write(pipe.state.unreadable)
         return
 
-    cull, organize, album, studio = st.tabs(
+    cull, organize, album, studio, guide = st.tabs(
         [
-            "1 · Scan, Cull & Curate · בקרת איכות וסינון",
-            "2 · Folder Organizer & EXIF Tagger · סידור תיקיות ותיוג",
-            "3 · Album Builder · בניית אלבום אוטומטית / בשלבים",
-            "4 · Page Studio & Print Export · עורך עמודים וייצוא",
+            t("tab_cull"),
+            t("tab_organize"),
+            t("tab_album"),
+            t("tab_studio"),
+            t("tab_guide"),
         ]
     )
     with cull:
@@ -991,6 +1304,8 @@ def main() -> None:
         render_album_tab(pipe)
     with studio:
         render_studio_tab(pipe)
+    with guide:
+        st.markdown(t("guide"))
 
 
 main()

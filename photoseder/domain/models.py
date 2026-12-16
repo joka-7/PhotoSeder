@@ -47,6 +47,32 @@ JPEG_EXTENSIONS: frozenset[str] = frozenset({".jpg", ".jpeg"})
 """Suffixes that support lossless EXIF injection via ``piexif``."""
 
 
+PRINT_DPI_GOOD = 300
+"""DPI that gives a crisp print."""
+PRINT_DPI_MIN = 150
+"""DPI below which a print looks visibly soft."""
+
+
+@dataclass(frozen=True, slots=True)
+class PrintSize:
+    """A standard print size, with the long side first."""
+
+    name: str
+    long_cm: float
+    short_cm: float
+
+
+PRINT_SIZES: tuple[PrintSize, ...] = (
+    PrintSize("10x15", 15.0, 10.0),
+    PrintSize("13x18", 18.0, 13.0),
+    PrintSize("A5", 21.0, 14.8),
+    PrintSize("A4", 29.7, 21.0),
+    PrintSize("A3", 42.0, 29.7),
+    PrintSize("50x70", 70.0, 50.0),
+)
+"""Standard print sizes, smallest first."""
+
+
 def new_id() -> str:
     """Return a short random identifier (12 hex characters)."""
     return uuid.uuid4().hex[:12]
@@ -70,8 +96,13 @@ class AnalysisConfig:
             photo to be classified as a landscape.
         burst_window_seconds: Maximum time gap between consecutive burst shots.
         burst_hamming_distance: Maximum dHash distance between burst shots.
+        similar_anywhere: Also treat look-alike photos as duplicates when they
+            were taken far apart in time (not only within the burst window).
         event_gap_hours: Time gap that starts a new event cluster.
         hero_threshold: Minimum overall score for a ``HERO_SINGLE`` page.
+        hero_min_print_score: Minimum :attr:`PhotoItem.print_score` (how large
+            the photo can be printed) for a ``HERO_SINGLE`` page; a photo with
+            too few pixels is never blown up to a full page.
     """
 
     blur_threshold: float = 100.0
@@ -82,8 +113,10 @@ class AnalysisConfig:
     landscape_min_sharpness: float = 0.5
     burst_window_seconds: float = 15.0
     burst_hamming_distance: int = 6
+    similar_anywhere: bool = False
     event_gap_hours: float = 3.0
     hero_threshold: float = 0.82
+    hero_min_print_score: float = 0.25
 
     def to_dict(self) -> JsonDict:
         """Serialize to a JSON-compatible dictionary."""
@@ -274,6 +307,42 @@ class PhotoItem:
         """Resolution in megapixels."""
         return self.width * self.height / 1_000_000
 
+    @property
+    def long_edge(self) -> int:
+        """Longer side in pixels."""
+        return max(self.width, self.height)
+
+    @property
+    def short_edge(self) -> int:
+        """Shorter side in pixels."""
+        return min(self.width, self.height)
+
+    def max_print_cm(self, dpi: int = PRINT_DPI_GOOD) -> tuple[float, float]:
+        """Largest ``(long, short)`` print size in cm at the given DPI."""
+        factor = 2.54 / dpi
+        return (self.long_edge * factor, self.short_edge * factor)
+
+    @property
+    def print_size(self) -> PrintSize | None:
+        """Largest standard print that stays sharp enough (see :data:`PRINT_SIZES`).
+
+        Returns ``None`` when even the smallest standard print would look soft.
+        """
+        long_cm, short_cm = self.max_print_cm(PRINT_DPI_MIN)
+        fitting = [s for s in PRINT_SIZES if s.long_cm <= long_cm and s.short_cm <= short_cm]
+        return fitting[-1] if fitting else None
+
+    @property
+    def print_score(self) -> float:
+        """0-1 score for how large the photo can be printed.
+
+        ``1.0`` means a sharp A3 print (300 DPI-ish), ``0.0`` means it is too small
+        for even a 10x15 print.
+        """
+        long_cm, short_cm = self.max_print_cm(PRINT_DPI_GOOD)
+        target = PRINT_SIZES[-2]  # A3
+        return round(min(1.0, (long_cm / target.long_cm + short_cm / target.short_cm) / 2), 3)
+
     def absolute_path(self, root: Path) -> Path:
         """Resolve the photo's current location under ``root``."""
         return root / Path(*self.rel_path.split("/"))
@@ -407,6 +476,25 @@ class AlbumPage:
             chapter_title=data.get("chapter_title"),
             template_locked=bool(data.get("template_locked", False)),
         )
+
+
+@dataclass(slots=True)
+class OrganizeOptions:
+    """Extra switches for an organization batch.
+
+    Attributes:
+        max_per_folder: Upper bound of photos placed in each destination
+            folder; the best-scoring photos are chosen and the rest stay where
+            they are. ``None`` means no limit. Not applied to rejected folders.
+        rename_by_date: Rename every moved/copied file to its capture time,
+            ``YYYY-MM-DD_HH-MM-SS.ext``, so the files sort and filter by date.
+        keep_original_name: With ``rename_by_date``, append the old name:
+            ``YYYY-MM-DD_HH-MM-SS_IMG_1234.ext``.
+    """
+
+    max_per_folder: int | None = None
+    rename_by_date: bool = False
+    keep_original_name: bool = False
 
 
 @dataclass(slots=True)

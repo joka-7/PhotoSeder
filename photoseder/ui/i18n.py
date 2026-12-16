@@ -1,0 +1,983 @@
+"""User-interface texts in Hebrew and English.
+
+Each language is a complete, separate set of strings: the screen never mixes
+the two. Both dictionaries must contain exactly the same keys (a test checks
+it). Texts may contain ``str.format`` placeholders such as ``{count}``.
+
+Folder names created on disk (``_Rejected_Quality``, ``Best_Of`` ...) and the
+EXIF keywords are deliberately the same in both languages, so that a library
+organized in one language still works when the app is opened in the other.
+"""
+
+from __future__ import annotations
+
+LANGUAGES: dict[str, str] = {"he": "עברית", "en": "English"}
+DEFAULT_LANGUAGE = "he"
+
+EN: dict[str, str] = {
+    # ------------------------------------------------------------- general
+    "language": "Language",
+    "tagline": "Local-first photo culling and organizing. Nothing leaves this computer.",
+    "welcome": (
+        "Find the good photos in a big folder, throw out the blurry and repeated ones, "
+        "sort them into folders and rename them by date — **100% on this computer**. "
+        "No photo, path or piece of metadata is ever sent anywhere.\n\n"
+        "**To begin**, paste the path of a photo folder in the sidebar and press "
+        "**Open & scan**. Then follow the tabs from left to right. Open the **Guide** "
+        "tab for an explanation of everything on screen."
+    ),
+    "folder": "Folder",
+    "no_photos": "No photos were found in this folder.",
+    # ------------------------------------------------------------- sidebar
+    "photo_folder": "Photo folder",
+    "photo_folder_help": (
+        "Paste the full path of the folder. Subfolders are included, and names in any "
+        "language work. On Windows, hold Shift and right-click the folder, then choose "
+        "'Copy as path'."
+    ),
+    "photo_folder_placeholder": r"e.g. C:\Photos\Trip or /home/me/Pictures/Trip",
+    "open_scan": "Open & scan",
+    "rescan": "Rescan folder",
+    "enter_folder": "Enter the path of a folder that contains photos.",
+    "cannot_open": "Cannot open folder: {error}",
+    "looking": "Looking for photos...",
+    "analyzing": "Analyzing {done}/{total}: {name}",
+    "scan_done": "Scan complete: {parts}.",
+    "scan_analyzed": "{n} analyzed",
+    "scan_cached": "{n} loaded from cache",
+    "scan_moved": "{n} re-linked",
+    "scan_removed": "{n} no longer on disk",
+    "unreadable_flash": "{n} file(s) could not be read (see tab 1).",
+    "unreadable_title": "{n} file(s) could not be read",
+    "settings_title": "Settings",
+    "settings_intro": (
+        "These control what counts as a bad or repeated photo. Change them and press "
+        "Apply; nothing is re-read from disk."
+    ),
+    "quality_section": "Quality",
+    "blur": "Blur sensitivity",
+    "blur_help": (
+        "How sharp a photo must be. Higher = stricter: more photos are rejected as blurry. "
+        "If good photos get rejected, lower it; if blurry ones slip through, raise it. "
+        "Cameras differ, so try a few values."
+    ),
+    "reject_score": "Reject below overall score",
+    "reject_score_help": (
+        "Every photo gets a score from 0 to 1 (sharpness, exposure, size, open eyes). "
+        "Photos under this number are rejected. Default 0.40."
+    ),
+    "exposure_gate": "Reject below exposure score",
+    "exposure_gate_help": (
+        "Rejects photos that are far too dark or too bright, even if they are sharp. "
+        "Default 0.40."
+    ),
+    "hero": "Full page from score",
+    "hero_help": (
+        "In the album, a landscape or portrait with at least this score gets a page to itself."
+    ),
+    "hero_print": "Full page needs print score of at least",
+    "hero_print_help": (
+        "A photo with too few pixels would look soft on a full page. It must reach this "
+        "print score (0 = tiny, 1 = sharp at A3) to get a page of its own. See the Guide."
+    ),
+    "similar_section": "Repeated and similar photos",
+    "window": "Burst window (seconds)",
+    "window_help": (
+        "Photos taken within this many seconds of each other can count as the same shot. "
+        "The best one is kept and the others are set aside."
+    ),
+    "hamming": "How alike photos must be (0-16)",
+    "hamming_help": (
+        "How different two photos may look and still count as repeats. 0 = practically "
+        "identical, 16 = quite different. Default 6. Raise it to catch more repeats, "
+        "lower it if different photos get rejected."
+    ),
+    "similar_anywhere": "Find look-alikes even when taken far apart",
+    "similar_anywhere_help": (
+        "Off: only photos taken close in time are compared. On: all photos are compared "
+        "with each other, so a repeat taken days later or saved twice is found too. "
+        "A bit slower on huge folders, and it can occasionally group two different photos "
+        "of the same scene."
+    ),
+    "gap": "New event after a gap of (hours)",
+    "gap_help": (
+        "A pause this long between two photos starts a new event. Events are used for the "
+        "folders and for the album chapters."
+    ),
+    "apply": "Apply",
+    "applied": "Settings applied. Your manual decisions were kept.",
+    "settings_foot": "Applying is instant: scores are recalculated from saved measurements.",
+    # ------------------------------------------------------------ tab names
+    "tab_cull": "1 · Scan & cull",
+    "tab_organize": "2 · Folders & names",
+    "tab_album": "3 · Album",
+    "tab_studio": "4 · Edit pages & export",
+    "tab_guide": "Guide",
+    # --------------------------------------------------------------- tab 1
+    "cull_intro": (
+        "Here you see what PhotoSeder decided. Photos that are blurry, badly exposed or "
+        "repeats are set aside as **rejected**; the rest are **kept**. You always have the "
+        "last word: reject or restore any photo."
+    ),
+    "total": "Total photos",
+    "total_help": "Every photo found in the folder.",
+    "keepers": "Kept",
+    "keepers_help": "Photos that passed all checks (or that you restored).",
+    "rej_quality": "Rejected: blur / exposure",
+    "rej_quality_help": "Too blurry, too dark or too bright, or a low overall score.",
+    "rej_dups": "Rejected: repeats",
+    "rej_dups_help": (
+        "A very similar photo was kept instead, because it scored better. "
+        "This is the removal of repeated shots."
+    ),
+    "rej_manual": "Rejected by you",
+    "rej_manual_help": "Photos you rejected by hand.",
+    "stars5": "5-star photos",
+    "stars5_help": "The very best: score 0.85 and above.",
+    "avg_score": "Average score",
+    "avg_score_help": "The mean overall score (0-1) of the kept photos.",
+    "stats_shape": "Shape of the kept photos",
+    "stats_scene": "Type of the kept photos",
+    "stats_stars": "Stars of the kept photos",
+    "stats_print": "Largest print size of the kept photos",
+    "stats_print_help": (
+        "How many kept photos can be printed sharply up to each standard size. "
+        "'-' means too small even for 10x15."
+    ),
+    "shape_horizontal": "Wide",
+    "shape_vertical": "Tall",
+    "shape_square": "Square",
+    "shape_help": "Wide = wider than tall. Tall = taller than wide. This is the frame, not the subject.",
+    "scene_landscape": "Scenery",
+    "scene_portrait": "Portrait",
+    "scene_group": "Group",
+    "scene_general": "General",
+    "scene_help": (
+        "Scenery = a sharp wide photo with no faces. Portrait = one or two faces that fill "
+        "a good part of the frame. Group = three or more faces, or small faces. "
+        "General = everything else. You can change it on each photo."
+    ),
+    "filters": "Filters",
+    "f_show": "Show",
+    "f_all": "All photos",
+    "f_keepers": "Kept",
+    "f_heroes": "5-star photos",
+    "f_quality": "Rejected: blurry / exposure",
+    "f_dups": "Rejected: repeats",
+    "f_manual": "Rejected by you",
+    "f_scene": "Type",
+    "f_all_scenes": "All types",
+    "f_shape": "Shape",
+    "f_all_shapes": "All shapes",
+    "f_stars": "At least stars",
+    "f_event": "Event",
+    "f_all_events": "All events",
+    "f_print": "Printable at least",
+    "f_print_any": "Any size",
+    "f_sort": "Sort by",
+    "sort_time": "Time taken",
+    "sort_best": "Score: best first",
+    "sort_worst": "Score: worst first",
+    "sort_size": "Print size: largest first",
+    "no_match": "No photos match these filters.",
+    "page_of": "Page (of {n})",
+    "showing": "Showing {a}-{b} of {c} photos.",
+    "preview_missing": "Preview unavailable",
+    "score": "score {value}",
+    "kept": "Kept",
+    "kept_restored": "Kept (restored by you)",
+    "rejected": "Rejected",
+    "reject_btn": "Reject",
+    "restore_btn": "Restore",
+    "scene_field": "Type",
+    "stars_field": "Stars",
+    "details": "Details",
+    "detail_size": "{w} x {h} px ({mp} megapixels), {shape}",
+    "detail_sharp": "Sharpness **{v}** (raw value {raw})",
+    "detail_expo": "Exposure **{v}** (too dark {low}, too bright {high})",
+    "detail_res": "Size score **{v}**",
+    "detail_faces": "Faces **{n}** ({area} of the frame), open eyes **{eyes}**",
+    "detail_event": "Event: {event}",
+    "detail_burst": "Part of a group of similar photos (burst)",
+    "detail_print": "Prints sharply up to **{size}**; print score **{score}**",
+    "detail_print_none": "Too small to print sharply even at 10x15; print score **{score}**",
+    "reset_auto": "Back to automatic",
+    "reason_expo_over": "Overexposed (exposure {v})",
+    "reason_expo_under": "Underexposed (exposure {v})",
+    "reason_expo_low": "Low contrast (exposure {v})",
+    "reason_blur": "Blurry (sharpness {v})",
+    "reason_low": "Low overall quality (score {v})",
+    "reason_dup": "Repeat: a better, similar photo was kept",
+    "reason_manual": "Rejected by you",
+    "prob_blurry": "Blurry",
+    "prob_overexposed": "Too bright",
+    "prob_underexposed": "Too dark",
+    "prob_low_contrast": "Flat, low contrast",
+    "prob_closed_eyes": "Eyes may be closed",
+    "prob_repeat": "Repeat",
+    "prob_low_res": "Too small to print",
+    # --------------------------------------------------------------- tab 2
+    "org_intro": (
+        "Turn the decisions into real folders on disk. **Always press Preview first** — it "
+        "shows exactly what would happen and changes nothing. Every action can be undone."
+    ),
+    "org_header": "Sort photos into folders",
+    "strategy": "What to do",
+    "mode": "How to move the files",
+    "st_cull": "Set aside the rejected photos",
+    "st_cull_help": (
+        "Moves rejected photos into `_Rejected_Quality` (blurry, dark, bright) and "
+        "`_Rejected_Duplicates` (repeats). The kept photos stay where they are."
+    ),
+    "st_event": "Sort into folders by event / date",
+    "st_event_help": (
+        "One folder per event, named like `2026-10-15_Morning`. Only kept photos are moved."
+    ),
+    "st_scene": "Sort into folders by type",
+    "st_scene_help": (
+        "Folders `Landscapes`, `Portraits`, `Groups` and `General`. Only kept photos are moved."
+    ),
+    "st_best": "Collect the best photos",
+    "st_best_help": "Puts the kept photos rated 4 or 5 stars in a folder called `Best_Of`.",
+    "st_rename": "Rename files by date and time",
+    "st_rename_help": (
+        "Renames every file in place to its capture time, like `2026-10-15_09-30-12.jpg`, "
+        "so the files sort and filter by date. Works on all photos, kept or not."
+    ),
+    "mode_move": "Move — the files leave their current folder",
+    "mode_copy": "Copy — originals stay (uses more disk space)",
+    "mode_link": "Hard link — originals stay, no extra space (same disk only)",
+    "mode_help": (
+        "Move is the usual choice. Copy is the safest for a first try. A hard link looks "
+        "like a second copy but takes no extra space. Renaming always renames in place."
+    ),
+    "mode_fixed_rename": "Renaming always happens in place, so the file action does not apply.",
+    "mode_cull_note": (
+        "Setting aside normally uses Move; with Copy or Hard link the rejected photos "
+        "also stay in the main folder."
+    ),
+    "mode_safe": "Existing files are never overwritten; a clash gets a `_1` ending.",
+    "options": "Options",
+    "limit_on": "Limit the number of photos per folder",
+    "limit_on_help": (
+        "Stops a folder from getting too many photos. Only the best-scoring photos go in; "
+        "the others stay where they are. Does not apply to the rejected folders."
+    ),
+    "limit_n": "Most photos per folder",
+    "limit_n_help": "For example 30: each event folder gets at most its 30 best photos.",
+    "limit_note": "{n} photo(s) would stay out because of the limit.",
+    "rename_on": "Also rename the files by date and time",
+    "rename_on_help": (
+        "Gives each moved or copied file a name like `2026-10-15_09-30-12.jpg`. "
+        "If two photos share the same second, the second gets `_1`."
+    ),
+    "rename_keep": "Keep the old name at the end",
+    "rename_keep_help": "Makes `2026-10-15_09-30-12_IMG_1234.jpg` instead.",
+    "preview_btn": "Preview (changes nothing)",
+    "run_btn": "Do it",
+    "undo_btn": "Undo last action",
+    "undo_help": "Reverses the most recent action using the saved journal.",
+    "nothing_to_do": "Nothing to do: everything is already in place.",
+    "done_flash": "{name}: {n} file(s) processed{extra}.",
+    "done_skipped": ", {n} skipped (see the notes)",
+    "undone_flash": "Undone: {name} ({n} file(s) restored{extra}).",
+    "undone_stuck": ", {n} could not be restored",
+    "dry_nothing": "Preview: nothing to do — everything is already in place.",
+    "dry_title": "**Preview: {n} planned action(s).** Nothing has changed on disk yet.",
+    "col_action": "Action",
+    "col_source": "From",
+    "col_dest": "To",
+    "col_note": "Note",
+    "action_move": "move / rename",
+    "action_copy": "copy",
+    "action_hardlink": "hard link",
+    "exif_header": "Write ratings and tags into the files (EXIF)",
+    "exif_text": (
+        "Writes the star rating, and the keywords type, quality level and event, inside each "
+        "JPEG, so Windows Explorer and many viewers can search and sort by them. Only the "
+        "information block is changed; the picture itself is not touched. Other formats "
+        "are skipped."
+    ),
+    "exif_btn": "Write ratings and tags",
+    "exif_progress": "Writing...",
+    "exif_item": "Tagging {done}/{total}: {name}",
+    "exif_written": "Written",
+    "exif_skipped": "Skipped (not JPEG)",
+    "exif_failed": "Failed",
+    "failures": "Failures",
+    # --------------------------------------------------------------- tab 3
+    "album_intro": (
+        "Optional. Builds a photo album from the kept photos, in time order. Wide photos "
+        "of high quality and size get a full page; other photos share pages. The result "
+        "is edited in tab 4."
+    ),
+    "no_keepers": "There are no kept photos yet. Scan a folder and review it in tab 1.",
+    "max_page": "Most photos per page",
+    "max_page_help": "Between 1 and 4. Fewer photos per page means bigger photos.",
+    "chapter_breaks": "Start every event on a new page",
+    "chapter_breaks_help": "Gives each event its own heading and begins it on a fresh page.",
+    "autopilot": "Build everything at once",
+    "autopilot_text": (
+        "Lays out all {n} kept photos in one go. This replaces the current album. "
+        "Photos are placed by quality, size and shape: only high-scoring photos that can "
+        "be printed large get a full page, and the best one leads each group of three."
+    ),
+    "autopilot_btn": "Build the whole album",
+    "album_built": "Album built: {n} page(s). Edit and export it in tab 4.",
+    "wizard": "Build one event at a time",
+    "wizard_text": "Build or rebuild a single event; the others are left alone.",
+    "col_chapter": "Event",
+    "col_from": "From",
+    "col_to": "To",
+    "col_keepers": "Kept",
+    "col_pages": "Pages",
+    "col_status": "Status",
+    "built": "Built",
+    "not_built": "Not built",
+    "build_this": "Build this event",
+    "build_next": "Build next unbuilt",
+    "clear_album": "Clear album",
+    "chapter_flash": "Event {name}: {n} page(s).",
+    "album_cleared": "Album cleared.",
+    "album_status": "The album has {n} page(s)",
+    "album_all_placed": "; every kept photo is placed.",
+    "album_unplaced": "; {n} kept photo(s) are not placed yet.",
+    # --------------------------------------------------------------- tab 4
+    "studio_empty": "The album is empty. Build it in tab 3 first.",
+    "prev": "Previous",
+    "next": "Next",
+    "page": "Page",
+    "page_x_of": "**Page {n} of {total}** · {template}",
+    "chapter_tag": " · event {name}",
+    "layout": "Page layout",
+    "layout_help": "Layouts that can hold the photos on this page.",
+    "auto_layout": "Automatic layout",
+    "page_earlier": "Page earlier",
+    "page_later": "Page later",
+    "delete_page": "Delete page",
+    "delete_page_help": "The photos go back to the unplaced pool.",
+    "photos_on_page": "Photos on this page",
+    "page_n": "Page {n}",
+    "slot": "Place {n}",
+    "earlier": "Earlier",
+    "later": "Later",
+    "move_to": "Move to",
+    "no_free_page": "No page with room",
+    "move": "Move",
+    "remove": "Remove",
+    "unused": "Photos not in the album ({n})",
+    "pool_photo": "Photo",
+    "add_here": "Add to this page",
+    "new_page_after": "New page after this one",
+    "all_placed": "Every kept photo is in the album.",
+    "export_header": "Export for printing",
+    "album_title": "Album title",
+    "default_title": "My album",
+    "page_format": "Page format",
+    "file_name": "File name",
+    "embed": "Put the photos inside the file",
+    "embed_help": "On: one self-contained file. Off: the file links to your photos and breaks if they move.",
+    "crop": "Crop photos to fill their frame",
+    "crop_help": "Off: whole photos are shown with white space around them.",
+    "cover": "Add a cover page",
+    "export_btn": "Export the album (HTML)",
+    "rendering": "Building the album...",
+    "export_failed": "Export failed: {error}",
+    "export_saved": "The album was saved to `{path}` ({mb} MB).",
+    "export_tip": (
+        "Open the file in your browser and print it (Ctrl/Cmd + P), then choose Save as PDF. "
+        "Set margins to None and turn on Background graphics."
+    ),
+    "download_copy": "Download a copy",
+    "err_only_keepers": "Only kept photos can be placed in the album.",
+    "err_page_full": "A page holds at most {n} photos.",
+    "err_template_small": "That layout holds fewer photos than the page has.",
+    "err_no_pages": "The album has no pages yet; build it first.",
+    # ------------------------------------------------------ enum labels
+    "tpl_hero_single": "One big photo",
+    "tpl_duo_vertical": "Two side by side",
+    "tpl_duo_horizontal": "Two stacked",
+    "tpl_trio_feature": "Three, one large",
+    "tpl_quad_grid": "Four in a grid",
+    "size_a4_landscape": "A4 landscape (297 x 210 mm)",
+    "size_square": "Square (210 x 210 mm)",
+    # --------------------------------------------------------------- guide
+    "guide_title": "Guide",
+    "guide": """
+### The idea
+
+You point PhotoSeder at a folder. It looks at every photo, **rejects** the bad and repeated ones,
+and helps you **sort** the rest into folders and **rename** them by date. An album is a bonus.
+Everything stays on your computer.
+
+### The four steps
+
+**1 · Scan & cull.** The scan measures each photo. Then you see numbers and a gallery. Use the
+filters to look at rejected photos and restore the ones that were rejected by mistake.
+
+**2 · Folders & names.** Moves, copies or renames files on disk. Always start with *Preview*.
+*Undo* reverses the last action.
+
+**3 · Album.** Builds album pages from the kept photos. Optional.
+
+**4 · Edit pages & export.** Adjust pages and export a printable file.
+
+### What each photo is measured on
+
+- **Sharpness** — how crisp the picture is. Low means blurry.
+- **Exposure** — whether it is far too dark or too bright, and how much contrast it has.
+- **Size** — how many pixels it has.
+- **Open eyes** — whether the eyes of detected faces are visible. Approximate; glasses and profiles confuse it.
+- **Overall score** — a number from 0 to 1 that combines the four (sharpness counts most).
+- **Stars** — the score as 1 to 5 stars: 0.85+ is 5, 0.70+ is 4, 0.55+ is 3, 0.40+ is 2, lower is 1 (rejected).
+
+### Problems shown on the picture
+
+Each photo shows its problems as coloured labels on the picture itself: **red** for what makes a photo
+get rejected (blurry, too dark, too bright, flat, repeat) and **orange** for warnings (eyes may be
+closed, too small to print). When eyes may be closed, a **red frame** is drawn around that face.
+Eye detection is approximate: glasses, side views and small faces can trigger it by mistake.
+
+### Rejected photos, and repeats
+
+- **Rejected: blurry / exposure** — too blurry, too dark or too bright, or the overall score is low.
+- **Rejected: repeats** — photos that look almost the same (a burst, or the same shot taken several times). PhotoSeder
+  keeps the **best one** (highest score, eyes open) and sets the others aside.
+  By default only photos taken within a few seconds are compared. Turn on *Find look-alikes
+  even when taken far apart* to compare every photo with every other.
+- **Rejected by you** — anything you rejected by hand. Your choices are never overwritten.
+
+### Shape and type
+
+- **Shape** is the frame: *wide*, *tall* or *square*.
+- **Type** is the content: *scenery* (no faces, sharp, wide), *portrait* (one or two big faces),
+  *group* (three or more faces) and *general*. You can change the type of any photo.
+
+### Print size and print score
+
+From the number of pixels PhotoSeder works out the **largest print that still looks sharp**
+(10x15, 13x18, A5, A4, A3 or 50x70 cm), using 150 dots per inch as the minimum.
+The **print score** goes from 0 (tiny) to 1 (sharp at A3 or larger). In the album, a photo with a low
+print score never gets a full page, and in a group of three the photo with the best mix of
+quality and size is the big one.
+
+### Events
+
+A pause between photos (3 hours by default, or a new day) starts a new **event**. Events become folders such
+as `2026-10-15_Morning`, and chapters in the album.
+
+### The settings in the sidebar
+
+- **Blur sensitivity** — higher rejects more photos as blurry.
+- **Reject below overall score** and **exposure score** — the minimums to stay.
+- **Full page from score** and **print score** — what a photo needs to get a full album page.
+- **Burst window** — how close in time two photos must be to count as repeats.
+- **How alike photos must be** — how similar they must look.
+- **Find look-alikes even when taken far apart** — compare all photos, not just neighbours in time.
+- **New event after a gap** — the pause that starts a new event.
+
+### Folder options (tab 2)
+
+- **Limit per folder** — a folder gets at most N photos, the best ones. The rest stay where they are.
+- **Rename by date and time** — `2026-10-15_09-30-12.jpg`. You can keep the old name at the end.
+  Same-second photos get `_1`, `_2`.
+- **Move / Copy / Hard link** — move takes the file, copy duplicates it, a hard link is a second
+  name for the same file (no extra space, same disk only).
+
+### Files PhotoSeder creates in your folder
+
+- `.photoseder_state.json` — your decisions and the cached results.
+- `.photoseder_journal.json` — the undo list (only while there is something to undo).
+- `.photoseder_cache` — small previews. Safe to delete.
+- The exported album `.html`.
+
+### Good to know
+
+- Folder names on disk and the EXIF keywords are in English in both languages, so a library works the
+  same either way.
+- EXIF writing is for JPEG only.
+- Undo before you rename or move the main folder itself.
+""",
+}
+
+HE: dict[str, str] = {
+    # ------------------------------------------------------------- general
+    "language": "שפה",
+    "tagline": "ניפוי וסידור תמונות. הכול נשאר על המחשב שלך.",
+    "welcome": (
+        "מצאו את התמונות הטובות בתיקייה גדולה, זרקו את המטושטשות והחוזרות, מיינו אותן "
+        "לתיקיות ושנו את השמות שלהן לפי תאריך — **הכול על המחשב שלכם**. שום תמונה, "
+        "נתיב או מידע אחר לא נשלחים לשום מקום.\n\n"
+        "**בשביל להתחיל**, הדביקו בסרגל הצד את הנתיב של תיקיית התמונות ולחצו על "
+        "**פתיחה וסריקה**. אחר כך עברו על הלשוניות לפי הסדר. בלשונית **הסבר** יש "
+        "הסבר על כל מה שרואים על המסך."
+    ),
+    "folder": "תיקייה",
+    "no_photos": "לא נמצאו תמונות בתיקייה הזאת.",
+    # ------------------------------------------------------------- sidebar
+    "photo_folder": "תיקיית תמונות",
+    "photo_folder_help": (
+        "הדביקו את הנתיב המלא של התיקייה. תתי־תיקיות נכללות, ושמות בכל שפה עובדים. "
+        "בחלונות: לחיצה על התיקייה עם הכפתור הימני תוך כדי Shift, ואז 'העתק כנתיב'."
+    ),
+    "photo_folder_placeholder": r"למשל C:\Photos\Trip או /home/me/Pictures/Trip",
+    "open_scan": "פתיחה וסריקה",
+    "rescan": "סריקה מחדש",
+    "enter_folder": "הכניסו נתיב של תיקייה שיש בה תמונות.",
+    "cannot_open": "אי אפשר לפתוח את התיקייה: {error}",
+    "looking": "מחפש תמונות...",
+    "analyzing": "מנתח {done}/{total}: {name}",
+    "scan_done": "הסריקה הסתיימה: {parts}.",
+    "scan_analyzed": "{n} נותחו",
+    "scan_cached": "{n} נטענו מהזיכרון",
+    "scan_moved": "{n} חוברו מחדש",
+    "scan_removed": "{n} כבר לא קיימות בתיקייה",
+    "unreadable_flash": "{n} קבצים לא ניתנים לקריאה (ראו לשונית 1).",
+    "unreadable_title": "{n} קבצים לא ניתנים לקריאה",
+    "settings_title": "הגדרות",
+    "settings_intro": (
+        "ההגדרות האלה קובעות מה נחשב לתמונה גרועה או חוזרת. משנים, לוחצים על החלה, "
+        "ושום דבר לא נקרא מחדש מהדיסק."
+    ),
+    "quality_section": "איכות",
+    "blur": "רגישות לטשטוש",
+    "blur_help": (
+        "כמה התמונה צריכה להיות חדה. ערך גבוה = מחמיר יותר, ויותר תמונות ייפסלו כמטושטשות. "
+        "אם תמונות טובות נפסלות, הורידו. אם מטושטשות עוברות, העלו. "
+        "מצלמות שונות זו מזו, אז כדאי לנסות כמה ערכים."
+    ),
+    "reject_score": "פסילה מתחת לציון כללי",
+    "reject_score_help": (
+        "כל תמונה מקבלת ציון בין 0 ל־1 (חדות, חשיפה, גודל, עיניים פקוחות). "
+        "תמונות מתחת למספר הזה נפסלות. ברירת מחדל 0.40."
+    ),
+    "exposure_gate": "פסילה מתחת לציון חשיפה",
+    "exposure_gate_help": (
+        "פוסל תמונות כהות מדי או בהירות מדי, גם אם הן חדות. ברירת מחדל 0.40."
+    ),
+    "hero": "עמוד שלם מציון",
+    "hero_help": "באלבום, נוף או דיוקן עם הציון הזה ומעלה מקבלים עמוד שלם לעצמם.",
+    "hero_print": "עמוד שלם דורש ציון הדפסה של לפחות",
+    "hero_print_help": (
+        "לתמונה עם מעט מדי פיקסלים יש מראה רך כשמגדילים אותה לעמוד שלם. כדי לקבל עמוד משלה "
+        "היא צריכה להגיע לציון הדפסה הזה (0 = זעירה, 1 = חדה גם ב־A3). פירוט בלשונית ההסבר."
+    ),
+    "similar_section": "תמונות חוזרות ודומות",
+    "window": "חלון צילום רצף (שניות)",
+    "window_help": (
+        "תמונות שצולמו בתוך כמה שניות זו מזו יכולות להיחשב אותו צילום. "
+        "הטובה ביותר נשארת והאחרות מופרדות הצידה."
+    ),
+    "hamming": "כמה התמונות צריכות להיות דומות (0 עד 16)",
+    "hamming_help": (
+        "כמה שונות שתי תמונות יכולות להיראות ועדיין להיחשב חוזרות. 0 = כמעט זהות, "
+        "16 = די שונות. ברירת מחדל 6. העלו כדי לתפוס יותר כפילויות, "
+        "הורידו אם תמונות שונות נפסלות."
+    ),
+    "similar_anywhere": "חיפוש תמונות דומות גם אם צולמו בזמנים רחוקים",
+    "similar_anywhere_help": (
+        "כבוי: משווים רק תמונות שצולמו קרוב בזמן. דלוק: משווים כל תמונה לכל השאר, "
+        "אז נתפסת גם כפילות שצולמה כמה ימים אחר כך או נשמרה פעמיים. "
+        "בתיקיות ענק זה קצת איטי יותר, ולפעמים הוא עלול לקבץ שתי תמונות שונות של אותו מקום."
+    ),
+    "gap": "אירוע חדש אחרי הפסקה של (שעות)",
+    "gap_help": (
+        "הפסקה כזו בין שתי תמונות פותחת אירוע חדש. אירועים משמשים לתיקיות "
+        "ולפרקים באלבום."
+    ),
+    "apply": "החלה",
+    "applied": "ההגדרות הוחלו. ההחלטות הידניות שלכם נשמרו.",
+    "settings_foot": "ההחלה מיידית: הציונים מחושבים מחדש מתוך מדידות שנשמרו.",
+    # ------------------------------------------------------------ tab names
+    "tab_cull": "1 · סריקה וניפוי",
+    "tab_organize": "2 · תיקיות ושמות",
+    "tab_album": "3 · אלבום",
+    "tab_studio": "4 · עריכת עמודים וייצוא",
+    "tab_guide": "הסבר",
+    # --------------------------------------------------------------- tab 1
+    "cull_intro": (
+        "כאן רואים מה PhotoSeder החליט. תמונות מטושטשות, עם חשיפה גרועה או חוזרות מופרדות "
+        "הצידה כ**נפסלו**, והשאר **נבחרו**. המילה האחרונה תמיד שלכם: אפשר לפסול או "
+        "להחזיר כל תמונה."
+    ),
+    "total": "סה״כ תמונות",
+    "total_help": "כל התמונות שנמצאו בתיקייה.",
+    "keepers": "נבחרו",
+    "keepers_help": "תמונות שעברו את כל הבדיקות (או שהחזרתם בעצמכם).",
+    "rej_quality": "נפסלו: טשטוש / חשיפה",
+    "rej_quality_help": "מטושטשות מדי, כהות או בהירות מדי, או עם ציון כללי נמוך.",
+    "rej_dups": "נפסלו: חוזרות",
+    "rej_dups_help": (
+        "נשארה במקומן תמונה דומה מאוד שקיבלה ציון טוב יותר. "
+        "זה הסרת הצילומים החוזרים."
+    ),
+    "rej_manual": "נפסלו על ידכם",
+    "rej_manual_help": "תמונות שפסלתם ידנית.",
+    "stars5": "תמונות 5 כוכבים",
+    "stars5_help": "הכי טובות: ציון 0.85 ומעלה.",
+    "avg_score": "ציון ממוצע",
+    "avg_score_help": "הציון הכללי הממוצע (0 עד 1) של התמונות שנבחרו.",
+    "stats_shape": "צורת התמונות שנבחרו",
+    "stats_scene": "סוג התמונות שנבחרו",
+    "stats_stars": "כוכבים של התמונות שנבחרו",
+    "stats_print": "גודל ההדפסה המרבי של התמונות שנבחרו",
+    "stats_print_help": (
+        "כמה תמונות שנבחרו אפשר להדפיס בחדות עד כל גודל מקובל. "
+        "'-' אומר שהתמונה קטנה מדי אפילו ל־10x15."
+    ),
+    "shape_horizontal": "לרוחב",
+    "shape_vertical": "לאורך",
+    "shape_square": "מרובעת",
+    "shape_help": "לרוחב = רחבה יותר מגבוהה. לאורך = גבוהה יותר מרחבה. זו צורת המסגרת, לא הנושא.",
+    "scene_landscape": "נוף",
+    "scene_portrait": "דיוקן",
+    "scene_group": "קבוצה",
+    "scene_general": "כללי",
+    "scene_help": (
+        "נוף = תמונה חדה לרוחב בלי פנים. דיוקן = פנים אחד או שניים שממלאים חלק טוב מהמסגרת. "
+        "קבוצה = שלוש פנים ומעלה, או פנים קטנים. כללי = כל השאר. "
+        "אפשר לשנות את הסוג בכל תמונה."
+    ),
+    "filters": "סינון",
+    "f_show": "הצגה",
+    "f_all": "כל התמונות",
+    "f_keepers": "נבחרו",
+    "f_heroes": "תמונות 5 כוכבים",
+    "f_quality": "נפסלו: טשטוש / חשיפה",
+    "f_dups": "נפסלו: חוזרות",
+    "f_manual": "נפסלו על ידכם",
+    "f_scene": "סוג",
+    "f_all_scenes": "כל הסוגים",
+    "f_shape": "צורה",
+    "f_all_shapes": "כל הצורות",
+    "f_stars": "לפחות כוכבים",
+    "f_event": "אירוע",
+    "f_all_events": "כל האירועים",
+    "f_print": "אפשר להדפיס לפחות",
+    "f_print_any": "כל גודל",
+    "f_sort": "מיון לפי",
+    "sort_time": "זמן צילום",
+    "sort_best": "ציון: מהטוב לגרוע",
+    "sort_worst": "ציון: מהגרוע לטוב",
+    "sort_size": "גודל הדפסה: מהגדול לקטן",
+    "no_match": "אין תמונות שמתאימות לסינון הזה.",
+    "page_of": "עמוד (מתוך {n})",
+    "showing": "מוצגות {a} עד {b} מתוך {c} תמונות.",
+    "preview_missing": "אין תצוגה מקדימה",
+    "score": "ציון {value}",
+    "kept": "נבחרה",
+    "kept_restored": "נבחרה (הוחזרה על ידכם)",
+    "rejected": "נפסלה",
+    "reject_btn": "פסילה",
+    "restore_btn": "החזרה",
+    "scene_field": "סוג",
+    "stars_field": "כוכבים",
+    "details": "פרטים",
+    "detail_size": "{w} x {h} פיקסלים ({mp} מגה־פיקסל), {shape}",
+    "detail_sharp": "חדות **{v}** (ערך גולמי {raw})",
+    "detail_expo": "חשיפה **{v}** (כהה מדי {low}, בהיר מדי {high})",
+    "detail_res": "ציון גודל **{v}**",
+    "detail_faces": "פנים **{n}** ({area} מהמסגרת), עיניים פקוחות **{eyes}**",
+    "detail_event": "אירוע: {event}",
+    "detail_burst": "חלק מקבוצת תמונות דומות (צילום רצף)",
+    "detail_print": "אפשר להדפיס בחדות עד **{size}**; ציון הדפסה **{score}**",
+    "detail_print_none": "קטנה מדי להדפסה חדה אפילו ב־10x15; ציון הדפסה **{score}**",
+    "reset_auto": "חזרה לאוטומטי",
+    "reason_expo_over": "חשיפת יתר (חשיפה {v})",
+    "reason_expo_under": "חשיפת חסר (חשיפה {v})",
+    "reason_expo_low": "ניגודיות נמוכה (חשיפה {v})",
+    "reason_blur": "מטושטשת (חדות {v})",
+    "reason_low": "איכות כללית נמוכה (ציון {v})",
+    "reason_dup": "חוזרת: נשארה תמונה דומה טובה יותר",
+    "reason_manual": "נפסלה על ידכם",
+    "prob_blurry": "מטושטשת",
+    "prob_overexposed": "בהירה מדי",
+    "prob_underexposed": "כהה מדי",
+    "prob_low_contrast": "שטוחה, ניגודיות נמוכה",
+    "prob_closed_eyes": "אולי עיניים עצומות",
+    "prob_repeat": "חוזרת",
+    "prob_low_res": "קטנה מדי להדפסה",
+    # --------------------------------------------------------------- tab 2
+    "org_intro": (
+        "כאן הופכים את ההחלטות לתיקיות אמיתיות בדיסק. **תמיד לחצו קודם על תצוגה מקדימה** — "
+        "היא מראה בדיוק מה יקרה ולא משנה כלום. כל פעולה אפשר לבטל."
+    ),
+    "org_header": "מיון תמונות לתיקיות",
+    "strategy": "מה לעשות",
+    "mode": "איך להעביר את הקבצים",
+    "st_cull": "הפרדת התמונות שנפסלו",
+    "st_cull_help": (
+        "מעביר את התמונות שנפסלו לתיקיות `_Rejected_Quality` (מטושטשות, כהות, בהירות) ו־"
+        "`_Rejected_Duplicates` (חוזרות). התמונות שנבחרו נשארות במקום."
+    ),
+    "st_event": "מיון לתיקיות לפי אירוע ותאריך",
+    "st_event_help": "תיקייה אחת לכל אירוע, עם שם כמו `2026-10-15_Morning`. מועברות רק תמונות שנבחרו.",
+    "st_scene": "מיון לתיקיות לפי סוג",
+    "st_scene_help": "תיקיות `Landscapes`, `Portraits`, `Groups` ו־`General`. מועברות רק תמונות שנבחרו.",
+    "st_best": "איסוף התמונות הטובות ביותר",
+    "st_best_help": "שם את התמונות שנבחרו ודורגו ב־4 או 5 כוכבים בתיקייה בשם `Best_Of`.",
+    "st_rename": "שינוי שם הקבצים לפי תאריך ושעה",
+    "st_rename_help": (
+        "משנה את שם כל קובץ, במקומו, לזמן הצילום שלו, למשל `2026-10-15_09-30-12.jpg`, "
+        "כדי שאפשר יהיה למיין ולסנן לפי תאריך. פועל על כל התמונות, נבחרו או לא."
+    ),
+    "mode_move": "העברה — הקבצים עוזבים את התיקייה שלהם",
+    "mode_copy": "העתקה — המקור נשאר (תופס יותר מקום)",
+    "mode_link": "קישור קשיח — המקור נשאר, בלי מקום נוסף (רק באותו דיסק)",
+    "mode_help": (
+        "העברה היא הבחירה הרגילה. העתקה היא הבטוחה ביותר לניסיון ראשון. קישור קשיח נראה "
+        "כמו עותק שני אבל לא תופס מקום. שינוי שם תמיד מתבצע במקום."
+    ),
+    "mode_fixed_rename": "שינוי שם תמיד מתבצע במקום, אז סוג הפעולה על הקבצים לא משפיע.",
+    "mode_cull_note": (
+        "הפרדה רגילה משתמשת בהעברה. בהעתקה או בקישור קשיח התמונות שנפסלו "
+        "נשארות גם בתיקייה הראשית."
+    ),
+    "mode_safe": "קבצים קיימים אף פעם לא נדרסים; במקרה של התנגשות השם מקבל `_1` בסוף.",
+    "options": "אפשרויות",
+    "limit_on": "הגבלת מספר התמונות בכל תיקייה",
+    "limit_on_help": (
+        "מונע מתיקייה להתמלא ביותר מדי תמונות. נכנסות רק התמונות עם הציון הגבוה ביותר, "
+        "והאחרות נשארות במקומן. לא חל על תיקיות הנפסלות."
+    ),
+    "limit_n": "מספר מרבי של תמונות בתיקייה",
+    "limit_n_help": "למשל 30: כל תיקיית אירוע תקבל לכל היותר את 30 התמונות הטובות שלה.",
+    "limit_note": "{n} תמונות יישארו בחוץ בגלל ההגבלה.",
+    "rename_on": "לשנות גם את שמות הקבצים לפי תאריך ושעה",
+    "rename_on_help": (
+        "נותן לכל קובץ שמועבר או מועתק שם כמו `2026-10-15_09-30-12.jpg`. "
+        "אם שתי תמונות צולמו באותה שנייה, השנייה מקבלת `_1`."
+    ),
+    "rename_keep": "להשאיר את השם הישן בסוף",
+    "rename_keep_help": "ייצור `2026-10-15_09-30-12_IMG_1234.jpg` במקום.",
+    "preview_btn": "תצוגה מקדימה (לא משנה כלום)",
+    "run_btn": "לבצע",
+    "undo_btn": "ביטול הפעולה האחרונה",
+    "undo_help": "מחזיר את מה שהפעולה האחרונה עשתה, לפי יומן שנשמר.",
+    "nothing_to_do": "אין מה לעשות: הכול כבר במקום.",
+    "done_flash": "{name}: טופלו {n} קבצים{extra}.",
+    "done_skipped": ", {n} דולגו (ראו את ההערות)",
+    "undone_flash": "בוטל: {name} ({n} קבצים הוחזרו{extra}).",
+    "undone_stuck": ", {n} לא ניתן היה להחזיר",
+    "dry_nothing": "תצוגה מקדימה: אין מה לעשות — הכול כבר במקום.",
+    "dry_title": "**תצוגה מקדימה: {n} פעולות מתוכננות.** עדיין לא השתנה כלום בדיסק.",
+    "col_action": "פעולה",
+    "col_source": "מ־",
+    "col_dest": "אל",
+    "col_note": "הערה",
+    "action_move": "העברה / שינוי שם",
+    "action_copy": "העתקה",
+    "action_hardlink": "קישור קשיח",
+    "exif_header": "כתיבת דירוג ותגיות לתוך הקבצים (EXIF)",
+    "exif_text": (
+        "כותב את דירוג הכוכבים ואת התגיות סוג, רמת איכות ואירוע לתוך כל קובץ JPEG, כך ש־"
+        "סייר הקבצים של חלונות ותוכנות צפייה רבות יכולים לחפש ולמיין לפיהם. משתנה רק בלוק "
+        "המידע; התמונה עצמה לא נוגעים בה. קבצים מסוגים אחרים מדולגים."
+    ),
+    "exif_btn": "כתיבת דירוג ותגיות",
+    "exif_progress": "כותב...",
+    "exif_item": "מתייג {done}/{total}: {name}",
+    "exif_written": "נכתבו",
+    "exif_skipped": "דולגו (לא JPEG)",
+    "exif_failed": "נכשלו",
+    "failures": "כשלונות",
+    # --------------------------------------------------------------- tab 3
+    "album_intro": (
+        "לא חובה. בונה אלבום מהתמונות שנבחרו, לפי סדר הזמן. תמונות לרוחב באיכות גבוהה "
+        "ובגודל טוב מקבלות עמוד שלם, ואחרות חולקות עמודים. את התוצאה עורכים בלשונית 4."
+    ),
+    "no_keepers": "עדיין אין תמונות שנבחרו. סרקו תיקייה ועברו עליה בלשונית 1.",
+    "max_page": "מספר מרבי של תמונות בעמוד",
+    "max_page_help": "בין 1 ל־4. פחות תמונות בעמוד = תמונות גדולות יותר.",
+    "chapter_breaks": "כל אירוע מתחיל בעמוד חדש",
+    "chapter_breaks_help": "נותן לכל אירוע כותרת משלו ומתחיל אותו בעמוד חדש.",
+    "autopilot": "לבנות הכול בבת אחת",
+    "autopilot_text": (
+        "מסדר את כל {n} התמונות שנבחרו בבת אחת. זה מחליף את האלבום הנוכחי. "
+        "התמונות ממוקמות לפי איכות, גודל וצורה: רק תמונות עם ציון גבוה שאפשר להדפיס "
+        "בגדול מקבלות עמוד שלם, ובכל שלישייה הטובה ביותר היא הגדולה."
+    ),
+    "autopilot_btn": "לבנות את כל האלבום",
+    "album_built": "האלבום נבנה: {n} עמודים. עורכים ומייצאים אותו בלשונית 4.",
+    "wizard": "לבנות אירוע אחד בכל פעם",
+    "wizard_text": "בונה או בונה מחדש אירוע אחד; השאר לא נוגעים בהם.",
+    "col_chapter": "אירוע",
+    "col_from": "מ־",
+    "col_to": "עד",
+    "col_keepers": "נבחרו",
+    "col_pages": "עמודים",
+    "col_status": "מצב",
+    "built": "נבנה",
+    "not_built": "לא נבנה",
+    "build_this": "לבנות את האירוע הזה",
+    "build_next": "לבנות את הבא שלא נבנה",
+    "clear_album": "ניקוי האלבום",
+    "chapter_flash": "אירוע {name}: {n} עמודים.",
+    "album_cleared": "האלבום נוקה.",
+    "album_status": "באלבום יש {n} עמודים",
+    "album_all_placed": "; כל התמונות שנבחרו ממוקמות.",
+    "album_unplaced": "; {n} תמונות שנבחרו עדיין לא ממוקמות.",
+    # --------------------------------------------------------------- tab 4
+    "studio_empty": "האלבום ריק. קודם בונים אותו בלשונית 3.",
+    "prev": "הקודם",
+    "next": "הבא",
+    "page": "עמוד",
+    "page_x_of": "**עמוד {n} מתוך {total}** · {template}",
+    "chapter_tag": " · אירוע {name}",
+    "layout": "פריסת העמוד",
+    "layout_help": "פריסות שמתאימות למספר התמונות בעמוד הזה.",
+    "auto_layout": "פריסה אוטומטית",
+    "page_earlier": "העמוד קדימה",
+    "page_later": "העמוד אחורה",
+    "delete_page": "מחיקת עמוד",
+    "delete_page_help": "התמונות חוזרות למאגר התמונות שלא ממוקמות.",
+    "photos_on_page": "תמונות בעמוד הזה",
+    "page_n": "עמוד {n}",
+    "slot": "מקום {n}",
+    "earlier": "קדימה",
+    "later": "אחורה",
+    "move_to": "להעביר אל",
+    "no_free_page": "אין עמוד עם מקום פנוי",
+    "move": "העברה",
+    "remove": "הסרה",
+    "unused": "תמונות שלא באלבום ({n})",
+    "pool_photo": "תמונה",
+    "add_here": "הוספה לעמוד הזה",
+    "new_page_after": "עמוד חדש אחרי הזה",
+    "all_placed": "כל התמונות שנבחרו נמצאות באלבום.",
+    "export_header": "ייצוא להדפסה",
+    "album_title": "כותרת האלבום",
+    "default_title": "האלבום שלי",
+    "page_format": "גודל העמוד",
+    "file_name": "שם הקובץ",
+    "embed": "לשים את התמונות בתוך הקובץ",
+    "embed_help": "דלוק: קובץ אחד שלם. כבוי: הקובץ מצביע על התמונות שלכם ויישבר אם הן יזוזו.",
+    "crop": "לחתוך תמונות כדי למלא את המסגרת",
+    "crop_help": "כבוי: מוצגת התמונה כולה עם רווח לבן סביבה.",
+    "cover": "להוסיף עמוד שער",
+    "export_btn": "ייצוא האלבום (HTML)",
+    "rendering": "בונה את האלבום...",
+    "export_failed": "הייצוא נכשל: {error}",
+    "export_saved": "האלבום נשמר ב־`{path}` ({mb} מ״ב).",
+    "export_tip": (
+        "פתחו את הקובץ בדפדפן והדפיסו (Ctrl/Cmd + P), ובחרו 'שמירה כ־PDF'. "
+        "הגדירו שוליים 'ללא' והפעילו 'גרפיקת רקע'."
+    ),
+    "download_copy": "הורדת עותק",
+    "err_only_keepers": "אפשר לשים באלבום רק תמונות שנבחרו.",
+    "err_page_full": "בעמוד יש מקום לכל היותר ל־{n} תמונות.",
+    "err_template_small": "בפריסה הזאת יש מקום לפחות תמונות ממה שיש בעמוד.",
+    "err_no_pages": "באלבום עדיין אין עמודים; קודם בונים אותו.",
+    # ------------------------------------------------------ enum labels
+    "tpl_hero_single": "תמונה גדולה אחת",
+    "tpl_duo_vertical": "שתיים זו לצד זו",
+    "tpl_duo_horizontal": "שתיים זו מעל זו",
+    "tpl_trio_feature": "שלוש, אחת גדולה",
+    "tpl_quad_grid": "ארבע ברשת",
+    "size_a4_landscape": "A4 לרוחב (297 x 210 מ״מ)",
+    "size_square": "מרובע (210 x 210 מ״מ)",
+    # --------------------------------------------------------------- guide
+    "guide_title": "הסבר",
+    "guide": """
+### הרעיון
+
+מצביעים על תיקייה, ו־PhotoSeder עובר על כל תמונה, **פוסל** את הגרועות והחוזרות,
+ועוזר **למיין** את השאר לתיקיות ו**לשנות את שמותיהן** לפי תאריך. אלבום זה בונוס.
+הכול נשאר על המחשב שלכם.
+
+### ארבעת השלבים
+
+**1 · סריקה וניפוי.** הסריקה מודדת כל תמונה. אחר כך רואים מספרים וגלריה. בעזרת
+הסינון אפשר לראות את התמונות שנפסלו ולהחזיר את אלה שנפסלו בטעות.
+
+**2 · תיקיות ושמות.** מעביר, מעתיק או משנה שם לקבצים בדיסק. תמיד מתחילים בתצוגה
+מקדימה. *ביטול* מחזיר את הפעולה האחרונה.
+
+**3 · אלבום.** בונה עמודי אלבום מהתמונות שנבחרו. לא חובה.
+
+**4 · עריכת עמודים וייצוא.** מתקנים עמודים ומייצאים קובץ להדפסה.
+
+### במה נמדדת כל תמונה
+
+- **חדות** — כמה התמונה חדה. נמוך = מטושטשת.
+- **חשיפה** — אם היא כהה מדי או בהירה מדי, וכמה ניגודיות יש בה.
+- **גודל** — כמה פיקסלים יש בה.
+- **עיניים פקוחות** — אם העיניים של הפנים שזוהו נראות. זה בקירוב; משקפיים ופרופיל מבלבלים אותו.
+- **ציון כללי** — מספר בין 0 ל־1 שמשלב את הארבעה (החדות הכי חשובה).
+- **כוכבים** — הציון כ־1 עד 5 כוכבים: 0.85 ומעלה = 5, 0.70 ומעלה = 4, 0.55 ומעלה = 3, 0.40 ומעלה = 2, מתחת = 1 (נפסלה).
+
+### בעיות שמסומנות על התמונה
+
+כל תמונה מציגה את הבעיות שלה כתוויות צבעוניות על התמונה עצמה: **באדום** מה שגורם לפסילה (מטושטשת,
+כהה מדי, בהירה מדי, שטוחה, חוזרת) ו**בכתום** אזהרות (אולי עיניים עצומות, קטנה מדי להדפסה). כשייתכן שהעיניים
+עצומות, מצויירת **מסגרת אדומה** סביב הפנים האלה. זיהוי העיניים בקירוב: משקפיים, צד הפנים ופנים קטנים
+עלולים להפעיל אותו בטעות.
+
+### תמונות שנפסלו, וכפילויות
+
+- **נפסלו: טשטוש / חשיפה** — מטושטשות מדי, כהות או בהירות מדי, או עם ציון כללי נמוך.
+- **נפסלו: חוזרות** — תמונות שנראות כמעט אותו דבר (צילום רצף, או אותו צילום כמה פעמים).
+  PhotoSeder משאיר את **הטובה ביותר** (הציון הגבוה, העיניים פקוחות) ומפריד הצידה את האחרות.
+  כברירת מחדל משווים רק תמונות שצולמו בתוך כמה שניות. הפעילו
+  *חיפוש תמונות דומות גם אם צולמו בזמנים רחוקים* כדי להשוות כל תמונה לכל השאר.
+- **נפסלו על ידכם** — כל מה שפסלתם ביד. ההחלטות שלכם אף פעם לא נדרסות.
+
+### צורה וסוג
+
+- **צורה** היא המסגרת: *לרוחב*, *לאורך* או *מרובעת*.
+- **סוג** הוא התוכן: *נוף* (בלי פנים, חדה, לרוחב), *דיוקן* (פנים אחד או שניים גדולים),
+  *קבוצה* (שלוש פנים ומעלה) ו*כללי*. אפשר לשנות את הסוג של כל תמונה.
+
+### גודל הדפסה וציון הדפסה
+
+ממספר הפיקסלים PhotoSeder מחשב מהי **ההדפסה הגדולה ביותר שעדיין נראית חדה**
+(10x15, 13x18, A5, A4, A3 או 50x70 ס״מ), כשהמינימום הוא 150 נקודות לאינץ׳.
+**ציון ההדפסה** נע מ־0 (זעירה) עד 1 (חדה ב־A3 ומעלה). באלבום, תמונה עם ציון הדפסה נמוך
+אף פעם לא מקבלת עמוד שלם, ובשלישייה התמונה עם השילוב הטוב ביותר של איכות וגודל היא הגדולה.
+
+### אירועים
+
+הפסקה בין תמונות (ברירת מחדל 3 שעות, או יום חדש) פותחת **אירוע** חדש. אירועים הופכים לתיקיות
+כמו `2026-10-15_Morning` ולפרקים באלבום.
+
+### ההגדרות בסרגל הצד
+
+- **רגישות לטשטוש** — ערך גבוה פוסל יותר תמונות כמטושטשות.
+- **פסילה מתחת לציון כללי** ו**ציון חשיפה** — המינימום כדי להישאר.
+- **עמוד שלם מציון** ו**ציון הדפסה** — מה תמונה צריכה כדי לקבל עמוד שלם באלבום.
+- **חלון צילום רצף** — כמה קרוב בזמן שתי תמונות צריכות להיות כדי להיחשב חוזרות.
+- **כמה התמונות צריכות להיות דומות** — עד כמה הן צריכות להיראות דומות.
+- **חיפוש תמונות דומות גם אם צולמו בזמנים רחוקים** — משווה את כל התמונות, לא רק שכנות בזמן.
+- **אירוע חדש אחרי הפסקה** — ההפסקה שפותחת אירוע חדש.
+
+### אפשרויות התיקיות (לשונית 2)
+
+- **הגבלה לכל תיקייה** — בתיקייה יהיו לכל היותר N תמונות, הטובות ביותר. השאר נשארות במקומן.
+- **שינוי שם לפי תאריך ושעה** — `2026-10-15_09-30-12.jpg`. אפשר להשאיר את השם הישן בסוף.
+  תמונות מאותה שנייה מקבלות `_1`, `_2`.
+- **העברה / העתקה / קישור קשיח** — העברה לוקחת את הקובץ, העתקה משכפלת אותו, קישור קשיח הוא
+  שם שני לאותו קובץ (בלי מקום נוסף, רק באותו דיסק).
+
+### קבצים ש־PhotoSeder יוצר בתיקייה
+
+- `.photoseder_state.json` — ההחלטות שלכם והתוצאות שנשמרו.
+- `.photoseder_journal.json` — רשימת הביטול (רק כשיש מה לבטל).
+- `.photoseder_cache` — תצוגות קטנות. אפשר למחוק.
+- האלבום המיוצא בקובץ `.html`.
+
+### טוב לדעת
+
+- שמות התיקיות בדיסק ותגיות ה־EXIF נשארים באנגלית בשתי השפות, כך שספרייה עובדת אותו דבר בכל שפה.
+- כתיבת EXIF היא ל־JPEG בלבד.
+- מבטלים לפני ששינוי שם או העברה של התיקייה הראשית עצמה.
+""",
+}
+
+STRINGS: dict[str, dict[str, str]] = {"en": EN, "he": HE}
+
+
+def translate(language: str, key: str, **values: object) -> str:
+    """Return the text for ``key`` in ``language``, formatted with ``values``."""
+    table = STRINGS.get(language, STRINGS[DEFAULT_LANGUAGE])
+    text = table[key]
+    return text.format(**values) if values else text

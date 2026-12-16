@@ -376,3 +376,34 @@ def test_export_embedded_and_linked(tmp_path: Path, make_photo) -> None:
         pages, photos, tmp_path, ExportOptions(embed_images=False), output_dir=tmp_path / "out"
     )
     assert 'src="../a%20b.jpg"' in linked
+
+
+def test_translations_have_identical_keys_and_placeholders() -> None:
+    import re
+
+    from photoseder.ui.i18n import EN, HE
+
+    assert set(EN) == set(HE)
+    for key in EN:
+        assert re.findall(r"\{(\w+)\}", EN[key]) == re.findall(r"\{(\w+)\}", HE[key]) or set(
+            re.findall(r"\{(\w+)\}", EN[key])
+        ) == set(re.findall(r"\{(\w+)\}", HE[key])), key
+
+
+def test_hebrew_screen_text_has_no_english_sentences() -> None:
+    """Hebrew UI strings may only contain Latin for names, formats and units."""
+    import re
+
+    from photoseder.ui.i18n import HE
+
+    allowed = {
+        "PhotoSeder", "EXIF", "JPEG", "HTML", "PDF", "A3", "A4", "A5", "Shift", "Ctrl", "Cmd",
+        "Windows", "JSON", "MP", "px", "KB", "MB", "x", "C", "Photos", "Trip", "home", "me",
+        "Pictures", "Users", "Rating", "Landscapes", "Portraits", "Groups", "General", "Best_Of",
+        "Morning", "Afternoon", "Evening", "Night", "IMG", "html", "jpg", "state", "json",
+        "photoseder", "journal", "cache",
+    }
+    for key, text in HE.items():
+        stripped = re.sub(r"`[^`]*`|\{\w+\}", "", text)  # code spans and placeholders
+        for word in re.findall(r"[A-Za-z][A-Za-z_]+", stripped):
+            assert word in allowed, f"{key}: {word!r}"

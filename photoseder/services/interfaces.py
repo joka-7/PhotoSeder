@@ -31,6 +31,7 @@ from photoseder.domain.models import (
     FileTransaction,
     Fingerprint,
     OperationBatch,
+    OrganizeOptions,
     PhotoItem,
     ProjectState,
 )
@@ -88,6 +89,8 @@ class ExportOptions:
             letterboxing the whole photo (``contain``).
         max_edge_px: Long edge of embedded images in pixels.
         include_cover: Render a cover page before the first album page.
+        language: ``"en"`` or ``"he"``; picks the language of dates, chapter
+            headings and the cover subtitle.
     """
 
     title: str = "PhotoSeder Album"
@@ -96,6 +99,7 @@ class ExportOptions:
     crop_to_fill: bool = True
     max_edge_px: int = 2400
     include_cover: bool = True
+    language: str = "en"
 
 
 @runtime_checkable
@@ -145,6 +149,7 @@ class Organizer(Protocol):
         clusters: Sequence[EventCluster],
         strategy: OrganizationStrategy,
         mode: FileActionMode,
+        options: OrganizeOptions | None = None,
     ) -> list[FileTransaction]:
         """Compute the file operations for a strategy without touching disk."""
         ...
@@ -155,10 +160,21 @@ class Organizer(Protocol):
         clusters: Sequence[EventCluster],
         strategy: OrganizationStrategy,
         mode: FileActionMode,
+        options: OrganizeOptions | None = None,
         *,
         dry_run: bool = False,
     ) -> OperationBatch:
         """Plan and (unless ``dry_run``) execute and journal a batch."""
+        ...
+
+    def skipped_by_limit(
+        self,
+        photos: Sequence[PhotoItem],
+        clusters: Sequence[EventCluster],
+        strategy: OrganizationStrategy,
+        options: OrganizeOptions,
+    ) -> int:
+        """Count candidates left out by ``max_per_folder``."""
         ...
 
     def undo_last_operation(self) -> OperationBatch | None:
