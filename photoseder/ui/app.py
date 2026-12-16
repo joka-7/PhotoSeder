@@ -24,6 +24,7 @@ Architecture:
 from __future__ import annotations
 
 import dataclasses
+import html
 import re
 import sys
 from pathlib import Path
@@ -66,6 +67,13 @@ from photoseder.services.problems import (  # noqa: E402
 )
 from photoseder.services.thumbnails import ThumbnailCache, jpeg_data_uri  # noqa: E402
 from photoseder.ui.i18n import DEFAULT_LANGUAGE, LANGUAGES, translate  # noqa: E402
+from photoseder.ui.style import (  # noqa: E402
+    BASE_CSS,
+    hero_html,
+    kpi_html,
+    pill_html,
+    steps_html,
+)
 
 GALLERY_COLUMNS = 4
 DEFAULT_PER_PAGE = 24
@@ -247,6 +255,12 @@ def relative(path: str, root: Path) -> str:
         return Path(path).relative_to(root).as_posix()
     except ValueError:
         return path
+
+
+def intro(text: str) -> None:
+    """Show an explanation in a soft green box (``**bold**`` is supported)."""
+    safe = re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", html.escape(text)).replace("\n\n", "<br><br>")
+    st.markdown(f'<div class="ps-intro">{safe}</div>', unsafe_allow_html=True)
 
 
 def ltr(text: str) -> str:
@@ -600,20 +614,22 @@ def render_photo_card(photo: PhotoItem) -> None:
             st.warning(t("preview_missing"))
 
         metrics = photo.metrics
-        st.markdown(f"**{ltr(photo.name)}**", unsafe_allow_html=True)
-        st.caption(
-            f"{stars_text(photo.star_rating)} · {t('score', value=f'{metrics.overall_score:.2f}')}"
-            f" · {photo.captured_at:%Y-%m-%d %H:%M}"
-        )
-        st.caption(
-            f"{shape_name(photo.orientation)} · {scene_name(photo.scene)} · "
-            f"{photo.width}x{photo.height} · {print_size_text(photo)}"
-        )
         if photo.is_selected:
-            label = t("kept_restored") if photo.selection_locked else t("kept")
-            st.caption(f":green[{label}]")
+            status = pill_html(
+                t("kept_restored") if photo.selection_locked else t("kept"), "ok"
+            )
         else:
-            st.caption(f":red[{reason_text(photo)}]")
+            status = pill_html(reason_text(photo), "bad")
+        st.markdown(
+            f'<div class="ps-name">{ltr(html.escape(photo.name))}</div>'
+            f"{status}"
+            f'<div class="ps-meta">{stars_text(photo.star_rating)} · '
+            f"{t('score', value=f'{metrics.overall_score:.2f}')}<br>"
+            f"{ltr(f'{photo.captured_at:%Y-%m-%d %H:%M}')}<br>"
+            f"{shape_name(photo.orientation)} · {scene_name(photo.scene)} · "
+            f"{ltr(f'{photo.width}x{photo.height}')} · {print_size_text(photo)}</div>",
+            unsafe_allow_html=True,
+        )
 
         st.button(
             t("reject_btn") if photo.is_selected else t("restore_btn"),
@@ -697,42 +713,54 @@ def render_photo_card(photo: PhotoItem) -> None:
 
 
 def render_statistics(pipe: Pipeline) -> None:
-    """Dashboard numbers: counts, shape, type, stars and print sizes."""
+    """Dashboard: summary tiles, then shape / type and stars / print size."""
     stats = pipe.stats()
-    top = st.columns(4)
-    top[0].metric(t("total"), stats.total, help=t("total_help"))
-    top[1].metric(t("keepers"), stats.keepers, help=t("keepers_help"))
-    top[2].metric(t("stars5"), stats.heroes, help=t("stars5_help"))
-    top[3].metric(t("avg_score"), f"{stats.average_score:.2f}", help=t("avg_score_help"))
-    rejected = st.columns(4)
-    rejected[0].metric(t("rej_quality"), stats.rejected_quality, help=t("rej_quality_help"))
-    rejected[1].metric(t("rej_dups"), stats.rejected_duplicates, help=t("rej_dups_help"))
-    rejected[2].metric(t("rej_manual"), stats.rejected_manual, help=t("rej_manual_help"))
+    st.markdown(
+        kpi_html(
+            [
+                (t("total"), stats.total, "", t("total_help")),
+                (t("keepers"), stats.keepers, "ok", t("keepers_help")),
+                (t("stars5"), stats.heroes, "gold", t("stars5_help")),
+                (t("avg_score"), f"{stats.average_score:.2f}", "blue", t("avg_score_help")),
+            ]
+        )
+        + kpi_html(
+            [
+                (t("rej_quality"), stats.rejected_quality, "bad", t("rej_quality_help")),
+                (t("rej_dups"), stats.rejected_duplicates, "warn", t("rej_dups_help")),
+                (t("rej_manual"), stats.rejected_manual, "bad", t("rej_manual_help")),
+            ],
+            columns=3,
+        ),
+        unsafe_allow_html=True,
+    )
 
-    shape_col, scene_col = st.columns([4, 5])
-    with shape_col:
-        st.markdown(f"**{t('stats_shape')}**", help=t("shape_help"))
-        cols = st.columns(3)
-        for column, orientation in zip(cols, Orientation, strict=True):
-            column.metric(shape_name(orientation), stats.orientations.get(orientation, 0))
-    with scene_col:
-        st.markdown(f"**{t('stats_scene')}**", help=t("scene_help"))
-        cols = st.columns(4)
-        for column, scene in zip(cols, SceneType, strict=True):
-            column.metric(scene_name(scene), stats.scenes.get(scene, 0))
+    with st.container(border=True):
+        shape_col, scene_col = st.columns([4, 5])
+        with shape_col:
+            st.markdown(f"##### {t('stats_shape')}", help=t("shape_help"))
+            cols = st.columns(3)
+            for column, orientation in zip(cols, Orientation, strict=True):
+                column.metric(shape_name(orientation), stats.orientations.get(orientation, 0))
+        with scene_col:
+            st.markdown(f"##### {t('stats_scene')}", help=t("scene_help"))
+            cols = st.columns(4)
+            for column, scene in zip(cols, SceneType, strict=True):
+                column.metric(scene_name(scene), stats.scenes.get(scene, 0))
 
-    stars_col, print_col = st.columns([3, 4])
-    with stars_col:
-        st.markdown(f"**{t('stats_stars')}**")
-        cols = st.columns(5)
-        for column, stars in zip(cols, range(5, 0, -1), strict=True):
-            column.metric("\u2605" * stars, stats.stars.get(stars, 0))
-    with print_col:
-        st.markdown(f"**{t('stats_print')}**", help=t("stats_print_help"))
-        names = [*PRINT_SIZE_NAMES, "-"]
-        cols = st.columns(len(names))
-        for column, name in zip(cols, names, strict=True):
-            column.metric(name, stats.print_sizes.get(name, 0))
+    with st.container(border=True):
+        stars_col, print_col = st.columns([3, 4])
+        with stars_col:
+            st.markdown(f"##### {t('stats_stars')}")
+            cols = st.columns(5)
+            for column, stars in zip(cols, range(5, 0, -1), strict=True):
+                column.metric(f"{stars} \u2605", stats.stars.get(stars, 0))
+        with print_col:
+            st.markdown(f"##### {t('stats_print')}", help=t("stats_print_help"))
+            names = [*PRINT_SIZE_NAMES, "-"]
+            cols = st.columns(len(names))
+            for column, name in zip(cols, names, strict=True):
+                column.metric(name, stats.print_sizes.get(name, 0))
 
 
 def on_gallery_page(target: int) -> None:
@@ -768,7 +796,7 @@ def render_gallery_nav(current: int, page_count: int, where: str) -> None:
 
 def render_cull_tab(pipe: Pipeline) -> None:
     """Tab 1: dashboard metrics and the interactive curation gallery."""
-    st.caption(t("cull_intro"))
+    intro(t("cull_intro"))
     render_statistics(pipe)
 
     if pipe.state.unreadable:
@@ -897,7 +925,7 @@ def organize_options(strategy: OrganizationStrategy) -> OrganizeOptions:
 
 def render_organize_tab(pipe: Pipeline) -> None:
     """Tab 2: folder organization with dry run, undo and EXIF tagging."""
-    st.caption(t("org_intro"))
+    intro(t("org_intro"))
     st.subheader(t("org_header"))
     left, right = st.columns(2)
     strategy = left.selectbox(
@@ -1023,7 +1051,7 @@ def render_organize_tab(pipe: Pipeline) -> None:
 
 def render_album_tab(pipe: Pipeline) -> None:
     """Tab 3: one-click album generation and the per-event wizard."""
-    st.caption(t("album_intro"))
+    intro(t("album_intro"))
     keepers = pipe.keepers()
     if not keepers:
         st.info(t("no_keepers"))
@@ -1388,8 +1416,12 @@ def render_export_section(pipe: Pipeline) -> None:
 
 def render_welcome() -> None:
     """Landing view shown before a folder is opened."""
-    st.title("PhotoSeder")
-    st.markdown(t("welcome"))
+    st.markdown(hero_html(t("tagline")), unsafe_allow_html=True)
+    intro(t("welcome"))
+    st.markdown(
+        steps_html([(t(f"step{n}_t"), t(f"step{n}_d")) for n in range(1, 5)]),
+        unsafe_allow_html=True,
+    )
     with st.expander(t("guide_title")):
         st.markdown(t("guide"))
 
@@ -1398,6 +1430,7 @@ def main() -> None:
     """Application entry point."""
     st.set_page_config(page_title="PhotoSeder", layout="wide")
     st.session_state.setdefault("lang", DEFAULT_LANGUAGE)
+    st.markdown(BASE_CSS, unsafe_allow_html=True)
     render_sidebar()
     inject_direction()
 
@@ -1406,8 +1439,7 @@ def main() -> None:
         render_welcome()
         return
 
-    st.title("PhotoSeder")
-    st.caption(f"{t('folder')}: `{pipe.root}`")
+    st.markdown(hero_html(t("tagline"), str(pipe.root)), unsafe_allow_html=True)
     show_flashes()
 
     if not pipe.state.photos:

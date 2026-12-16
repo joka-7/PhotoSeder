@@ -7,5 +7,12 @@ address = "localhost"
 headless = false
 maxUploadSize = 1
 
+[client]
+toolbarMode = "minimal"
+
 [theme]
+base = "light"
 primaryColor = "#2f6f5e"
+backgroundColor = "#f4f7f6"
+secondaryBackgroundColor = "#e8efec"
+textColor = "#1f2937"

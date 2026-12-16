@@ -27,6 +27,14 @@ EN: dict[str, str] = {
         "tab for an explanation of everything on screen."
     ),
     "folder": "Folder",
+    "step1_t": "Scan & cull",
+    "step1_d": "Blurry, badly lit and repeated photos are set aside. You can restore any of them.",
+    "step2_t": "Folders & names",
+    "step2_d": "Sort into folders by day, event or type, and rename files by date and time.",
+    "step3_t": "Album",
+    "step3_d": "Optional: lay out the kept photos as album pages.",
+    "step4_t": "Edit & export",
+    "step4_d": "Adjust the pages and export a file that is ready to print.",
     "no_photos": "No photos were found in this folder.",
     # ------------------------------------------------------------- sidebar
     "photo_folder": "Photo folder",
@@ -554,6 +562,14 @@ HE: dict[str, str] = {
         "הסבר על כל מה שרואים על המסך."
     ),
     "folder": "תיקייה",
+    "step1_t": "סריקה וניפוי",
+    "step1_d": "תמונות מטושטשות, חשוכות וחוזרות מופרדות הצידה. אפשר להחזיר כל אחת מהן.",
+    "step2_t": "תיקיות ושמות",
+    "step2_d": "מיון לתיקיות לפי יום, אירוע או סוג, ושינוי שמות לפי תאריך ושעה.",
+    "step3_t": "אלבום",
+    "step3_d": "לא חובה: סידור התמונות שנבחרו בעמודי אלבום.",
+    "step4_t": "עריכה וייצוא",
+    "step4_d": "מתקנים את העמודים ומייצאים קובץ מוכן להדפסה.",
     "no_photos": "לא נמצאו תמונות בתיקייה הזאת.",
     # ------------------------------------------------------------- sidebar
     "photo_folder": "תיקיית תמונות",
