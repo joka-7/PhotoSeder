@@ -53,6 +53,12 @@ h5 { font-size: .8rem !important; font-weight: 700 !important; letter-spacing: .
   padding: 6px 14px; font-size: .82rem; direction: ltr; unicode-bidi: embed;
   max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
+/* page headings: calmer than Streamlit's defaults */
+[data-testid="stMainBlockContainer"] h2 { font-size: 1.45rem; margin-top: .6rem; }
+[data-testid="stMainBlockContainer"] h3 { font-size: 1.15rem; }
+[data-testid="stSliderTickBar"], [data-testid="stSliderTickBarMin"],
+[data-testid="stSliderTickBarMax"] { direction: ltr; }
+
 /* tabs */
 [data-baseweb="tab-list"] { gap: 4px; border-bottom: 1px solid var(--ps-line); }
 button[data-baseweb="tab"] { height: 46px; padding: 0 16px; border-radius: 10px 10px 0 0;

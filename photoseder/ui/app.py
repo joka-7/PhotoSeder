@@ -54,6 +54,7 @@ from photoseder.orchestrator.pipeline import (  # noqa: E402
     DEFAULT_ALBUM_FILENAME,
     Pipeline,
 )
+from photoseder.services.folder_picker import pick_folder  # noqa: E402
 from photoseder.services.folders import list_photo_folders  # noqa: E402
 from photoseder.services.interfaces import ExportOptions  # noqa: E402
 from photoseder.services.labels import event_label  # noqa: E402
@@ -118,16 +119,22 @@ MODE_KEYS: dict[FileActionMode, str] = {
 
 RTL_CSS = """
 <style>
-.stApp { direction: rtl; }
-.stApp h1, .stApp h2, .stApp h3, .stApp h4, .stApp h5, .stApp p, .stApp label,
-.stApp li, .stApp [data-testid="stCaptionContainer"],
-.stApp [data-testid="stMetric"], .stApp [data-testid="stAlert"],
-.stApp [data-testid="stExpander"] summary { text-align: right; direction: rtl; }
-.stApp [data-baseweb="tab-list"] { direction: rtl; }
-.stApp [data-baseweb="slider"], .stApp [data-testid="stDataFrame"],
-.stApp input[type="text"] { direction: ltr; }
-.stApp [data-testid="stSidebar"] { direction: rtl; }
-.stApp code { direction: ltr; unicode-bidi: embed; }
+/* Only the page content flips. The pop-up layers (help bubbles, menus) stay
+   left-to-right, otherwise Streamlit places them far from what was clicked. */
+[data-testid="stMainBlockContainer"], [data-testid="stSidebarUserContent"],
+[data-testid="stSidebarHeader"] { direction: rtl; text-align: right; }
+[data-testid="stMainBlockContainer"] h1, [data-testid="stMainBlockContainer"] h2,
+[data-testid="stMainBlockContainer"] h3, [data-testid="stMainBlockContainer"] h4,
+[data-testid="stMainBlockContainer"] h5, [data-testid="stMainBlockContainer"] p,
+[data-testid="stMainBlockContainer"] li, [data-testid="stSidebarUserContent"] p,
+[data-testid="stSidebarUserContent"] label, [data-testid="stSidebarUserContent"] li,
+[data-testid="stSidebarUserContent"] h1, [data-testid="stSidebarUserContent"] h3,
+[data-testid="stCaptionContainer"], [data-testid="stAlert"],
+[data-testid="stExpander"] summary { text-align: right; }
+[data-testid="stTooltipContent"], [data-baseweb="popover"], [data-baseweb="tooltip"],
+[data-baseweb="menu"] { direction: rtl; text-align: right; }
+[data-baseweb="slider"], [data-testid="stDataFrame"], input[type="text"] { direction: ltr; }
+code { direction: ltr; unicode-bidi: embed; }
 </style>
 """
 
@@ -379,6 +386,15 @@ def render_folder_navigation(pipe: Pipeline) -> None:
     )
 
 
+def browse_for_folder() -> None:
+    """Button callback: let the user pick the folder in the system's own dialog."""
+    chosen = pick_folder(t("browse_title"))
+    if chosen:
+        st.session_state["pending_open"] = chosen
+    else:
+        st.session_state["browse_failed"] = True
+
+
 def render_sidebar() -> None:
     """Language, folder selection and analysis settings."""
     st.sidebar.radio(
@@ -397,6 +413,16 @@ def render_sidebar() -> None:
         open_folder(pending, home=False)
 
     pipe = pipeline()
+    st.sidebar.button(
+        t("browse"),
+        key="browse_folder",
+        icon=":material/folder_open:",
+        type="primary",
+        width="stretch",
+        on_click=browse_for_folder,
+    )
+    if st.session_state.pop("browse_failed", False):
+        st.sidebar.warning(t("browse_failed"))
     st.session_state.setdefault("folder_text", str(pipe.root) if pipe else "")
     folder_text = st.sidebar.text_input(
         t("photo_folder"),
@@ -405,7 +431,7 @@ def render_sidebar() -> None:
         help=t("photo_folder_help"),
     )
     label = t("rescan") if pipe and same_folder(pipe.root, folder_text) else t("open_scan")
-    if st.sidebar.button(label, type="primary", width="stretch"):
+    if st.sidebar.button(label, width="stretch"):
         open_folder(folder_text)
         st.rerun()
 
