@@ -338,13 +338,8 @@ def test_album_export_in_hebrew(pipeline: Pipeline) -> None:
     assert "תמונות" in html and "בוקר" in html
 
 
-def test_problems_are_named_and_faces_are_framed(pipeline: Pipeline) -> None:
-    import io
-
-    from PIL import Image
-
-    from photoseder.domain.models import FaceBox
-    from photoseder.services.problems import Problem, detect_problems, mark_problem_faces
+def test_problems_are_named(pipeline: Pipeline) -> None:
+    from photoseder.services.problems import Problem, detect_problems
 
     config = pipeline.state.config
     photos = by_name(pipeline)
@@ -354,11 +349,65 @@ def test_problems_are_named_and_faces_are_framed(pipeline: Pipeline) -> None:
     assert Problem.REPEAT in detect_problems(photos["e_burst2.jpg"], config)
     assert detect_problems(photos["a_sharp.jpg"], config) == []
 
-    photo = photos["a_sharp.jpg"]
-    photo.metrics.faces = [FaceBox(0.25, 0.25, 0.5, 0.5, eyes_detected=0)]
-    assert Problem.CLOSED_EYES in detect_problems(photo, config)
-    buffer = io.BytesIO()
-    Image.new("RGB", (200, 200), (255, 255, 255)).save(buffer, format="JPEG")
-    marked = Image.open(io.BytesIO(mark_problem_faces(buffer.getvalue(), photo))).convert("RGB")
-    red, green, _ = marked.getpixel((50, 100))
-    assert red > 150 and green < 120  # the frame is drawn on the picture
+
+def test_eye_check_is_adjustable(pipeline: Pipeline) -> None:
+    import dataclasses
+
+    from photoseder.domain.models import FaceBox
+    from photoseder.services.problems import Problem, detect_problems
+
+    config = pipeline.state.config
+    photo = by_name(pipeline)["a_sharp.jpg"]
+
+    def flagged(faces: list[FaceBox], **changes: object) -> bool:
+        photo.metrics.faces = faces
+        return Problem.CLOSED_EYES in detect_problems(photo, dataclasses.replace(config, **changes))
+
+    big_closed = FaceBox(0.3, 0.2, 0.3, 0.3, eyes_detected=0)
+    tiny_closed = FaceBox(0.1, 0.1, 0.05, 0.05, eyes_detected=0)  # a false "face" in scenery
+    one_eye = FaceBox(0.3, 0.2, 0.3, 0.3, eyes_detected=1)
+
+    assert flagged([big_closed])
+    assert not flagged([tiny_closed])  # too small to judge
+    assert flagged([tiny_closed], eyes_check_min_face=0.001)
+    assert not flagged([big_closed], eyes_check_min_face=0)  # switched off
+    assert not flagged([one_eye])
+    assert flagged([one_eye], eyes_check_strict=True)
+
+
+def test_small_faces_do_not_hurt_the_score(tmp_path: Path, make_photo) -> None:
+    import dataclasses
+
+    from photoseder.domain.models import AnalysisConfig, FaceBox
+    from photoseder.services.analyzer import OpenCvImageAnalyzer
+
+    make_photo("p.jpg", seed=1)
+    item = OpenCvImageAnalyzer().analyze(tmp_path, "p.jpg")
+    baseline = item.metrics.overall_score
+    item.metrics.faces = [FaceBox(0.1, 0.1, 0.05, 0.05, eyes_detected=0)]
+    OpenCvImageAnalyzer().rescore(item, AnalysisConfig())
+    assert item.metrics.eyes_open == 1.0
+    assert abs(item.metrics.overall_score - baseline) < 1e-9
+    checking = dataclasses.replace(AnalysisConfig(), eyes_check_min_face=0.001)
+    OpenCvImageAnalyzer().rescore(item, checking)
+    assert item.metrics.eyes_open == 0.0
+
+
+def test_sort_into_day_folders_then_work_folder_by_folder(pipeline: Pipeline) -> None:
+    from photoseder.services.folders import list_photo_folders
+
+    root = pipeline.root
+    pipeline.execute_organization(
+        OrganizationStrategy.BY_DAY,
+        FileActionMode.MOVE,
+        OrganizeOptions(rename_by_date=True),
+    )
+    folders = list_photo_folders(root)
+    assert [f.name for f in folders] == ["2026-10-15", "2026-10-16"]
+    assert [f.photo_count for f in folders] == [9, 5]  # rejected photos are moved too
+    assert not list(root.glob("*.jpg"))
+    assert (root / "2026-10-15" / "2026-10-15_09-00-00.jpg").is_file()
+
+    day = Pipeline(folders[1].path)
+    assert day.scan_and_analyze().analyzed == 5
+    assert len(day.state.photos) == 5

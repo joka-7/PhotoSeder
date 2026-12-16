@@ -495,9 +495,10 @@ class OpenCvImageAnalyzer:
         )
         metrics.exposure = exposure_score(metrics)
         metrics.resolution = min(1.0, photo.megapixels / max(config.resolution_target_mp, 1e-6))
-        if metrics.faces:
-            metrics.eyes_open = sum(min(face.eyes_detected, 2) / 2 for face in metrics.faces) / len(
-                metrics.faces
+        eye_faces = metrics.eye_check_faces(config)
+        if eye_faces:
+            metrics.eyes_open = sum(min(face.eyes_detected, 2) / 2 for face in eye_faces) / len(
+                eye_faces
             )
             score = (
                 WEIGHT_SHARPNESS * metrics.sharpness

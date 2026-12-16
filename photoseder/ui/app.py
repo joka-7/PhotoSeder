@@ -53,6 +53,7 @@ from photoseder.orchestrator.pipeline import (  # noqa: E402
     DEFAULT_ALBUM_FILENAME,
     Pipeline,
 )
+from photoseder.services.folders import list_photo_folders  # noqa: E402
 from photoseder.services.interfaces import ExportOptions  # noqa: E402
 from photoseder.services.labels import event_label  # noqa: E402
 from photoseder.services.layout_planner import (  # noqa: E402
@@ -62,13 +63,12 @@ from photoseder.services.layout_planner import (  # noqa: E402
 from photoseder.services.problems import (  # noqa: E402
     Problem,
     detect_problems,
-    mark_problem_faces,
 )
 from photoseder.services.thumbnails import ThumbnailCache, jpeg_data_uri  # noqa: E402
 from photoseder.ui.i18n import DEFAULT_LANGUAGE, LANGUAGES, translate  # noqa: E402
 
 GALLERY_COLUMNS = 4
-GALLERY_PAGE_SIZE = 24
+DEFAULT_PER_PAGE = 24
 
 STATUS_ALL = "all"
 STATUS_KEEPERS = "keepers"
@@ -94,6 +94,7 @@ GALLERY_SORTS = (SORT_TIME, SORT_BEST, SORT_WORST, SORT_SIZE)
 PRINT_SIZE_NAMES = [size.name for size in PRINT_SIZES]
 
 STRATEGY_KEYS: dict[OrganizationStrategy, str] = {
+    OrganizationStrategy.BY_DAY: "st_day",
     OrganizationStrategy.CULL_REJECTED: "st_cull",
     OrganizationStrategy.BY_EVENT: "st_event",
     OrganizationStrategy.BY_SCENE: "st_scene",
@@ -248,6 +249,11 @@ def relative(path: str, root: Path) -> str:
         return path
 
 
+def ltr(text: str) -> str:
+    """Wrap a file name so it keeps its left-to-right order inside Hebrew text."""
+    return f'<bdi dir="ltr">{text}</bdi>'
+
+
 def print_size_text(photo: PhotoItem) -> str:
     """Short text such as ``A4`` for the largest sharp print size."""
     return photo.print_size.name if photo.print_size else "-"
@@ -264,7 +270,7 @@ def same_folder(root: Path, text: str) -> bool:
         return False
 
 
-def open_folder(folder_text: str) -> None:
+def open_folder(folder_text: str, *, home: bool = True) -> None:
     """Open a folder, load its cache and analyze new or changed photos."""
     folder_text = folder_text.strip().strip('"')
     if not folder_text:
@@ -278,7 +284,9 @@ def open_folder(folder_text: str) -> None:
 
     st.session_state["pipeline"] = pipe
     st.session_state["thumbnails"] = ThumbnailCache(pipe.root)
-    for key in ("preview", "page_number", "gallery_page"):
+    if home or "home_root" not in st.session_state:
+        st.session_state["home_root"] = str(pipe.root)
+    for key in ("preview", "page_number", "gallery_page", "metadata_report"):
         st.session_state.pop(key, None)
     run_scan(pipe)
 
@@ -302,6 +310,61 @@ def run_scan(pipe: Pipeline) -> None:
         flash(t("unreadable_flash", n=len(result.errors)), "warning")
 
 
+def go_to_folder(path: str) -> None:
+    """Callback: open another folder on the next run."""
+    st.session_state["pending_open"] = path
+
+
+def render_folder_navigation(pipe: Pipeline) -> None:
+    """Folder-by-folder work: jump between the day folders of the main folder."""
+    home = Path(st.session_state.get("home_root", str(pipe.root)))
+    folders = list_photo_folders(home)
+    if not folders:
+        return
+    paths = [str(f.path) for f in folders]
+    current = str(pipe.root)
+    index = paths.index(current) if current in paths else None
+    st.sidebar.subheader(t("nav_title"))
+    st.sidebar.caption(t("nav_text"))
+    if index is None:
+        st.sidebar.caption(t("nav_at_home", n=len(folders)))
+    else:
+        st.sidebar.caption(
+            t("nav_at", i=index + 1, n=len(folders), name=folders[index].name,
+              count=folders[index].photo_count)
+        )
+    back, forward = st.sidebar.columns(2)
+    back.button(
+        t("nav_prev"),
+        on_click=go_to_folder,
+        args=(paths[index - 1] if index else paths[0],),
+        disabled=index is None or index == 0,
+        width="stretch",
+        key="nav_prev",
+    )
+    forward.button(
+        t("nav_next"),
+        on_click=go_to_folder,
+        args=(paths[0 if index is None else min(index + 1, len(paths) - 1)],),
+        disabled=index is not None and index == len(paths) - 1,
+        width="stretch",
+        key="nav_next",
+    )
+    options = [str(home), *paths]
+    st.sidebar.selectbox(
+        t("nav_jump"),
+        options,
+        index=options.index(current) if current in options else 0,
+        format_func=lambda value: (
+            t("nav_main", name=home.name)
+            if value == str(home)
+            else next(f"{f.name} ({f.photo_count})" for f in folders if str(f.path) == value)
+        ),
+        key=lk("nav_jump"),
+        on_change=lambda: go_to_folder(st.session_state[lk("nav_jump")]),
+    )
+
+
 def render_sidebar() -> None:
     """Language, folder selection and analysis settings."""
     st.sidebar.radio(
@@ -313,6 +376,11 @@ def render_sidebar() -> None:
     )
     st.sidebar.title("PhotoSeder")
     st.sidebar.caption(t("tagline"))
+
+    pending = st.session_state.pop("pending_open", None)
+    if pending:
+        st.session_state["folder_text"] = pending
+        open_folder(pending, home=False)
 
     pipe = pipeline()
     st.session_state.setdefault("folder_text", str(pipe.root) if pipe else "")
@@ -330,6 +398,8 @@ def render_sidebar() -> None:
     pipe = pipeline()
     if pipe is None:
         return
+
+    render_folder_navigation(pipe)
 
     config = pipe.state.config
     st.sidebar.subheader(t("settings_title"))
@@ -371,6 +441,17 @@ def render_sidebar() -> None:
             step=0.05,
             help=t("hero_print_help"),
         )
+        st.markdown(f"**{t('eyes_section')}**")
+        eyes_min = st.slider(
+            t("eyes_min"),
+            0,
+            30,
+            round(config.eyes_check_min_face * 100),
+            help=t("eyes_min_help"),
+        )
+        eyes_strict = st.checkbox(
+            t("eyes_strict"), value=config.eyes_check_strict, help=t("eyes_strict_help")
+        )
         st.markdown(f"**{t('similar_section')}**")
         window = st.slider(
             t("window"), 1, 60, int(config.burst_window_seconds), help=t("window_help")
@@ -407,6 +488,8 @@ def render_sidebar() -> None:
                     burst_window_seconds=float(window),
                     burst_hamming_distance=hamming,
                     similar_anywhere=similar_anywhere,
+                    eyes_check_min_face=eyes_min / 100,
+                    eyes_check_strict=eyes_strict,
                     event_gap_hours=gap,
                 )
             )
@@ -480,14 +563,13 @@ def filter_photos(
 def card_image_html(photo: PhotoItem, problems: list[Problem]) -> str | None:
     """The thumbnail with its problems written on it, as HTML.
 
-    Red labels are defects that lead to rejection, orange ones are warnings; a
-    face whose eyes look closed gets a red frame drawn on the picture itself.
+    Red labels are defects that lead to rejection, orange ones are warnings.
     """
     thumb = thumbnails().path_for(photo)
     if thumb is None:
         return None
     try:
-        data = mark_problem_faces(thumb.read_bytes(), photo)
+        data = thumb.read_bytes()
     except OSError:
         return None
     labels = "".join(
@@ -518,7 +600,7 @@ def render_photo_card(photo: PhotoItem) -> None:
             st.warning(t("preview_missing"))
 
         metrics = photo.metrics
-        st.markdown(f"**{photo.name}**")
+        st.markdown(f"**{ltr(photo.name)}**", unsafe_allow_html=True)
         st.caption(
             f"{stars_text(photo.star_rating)} · {t('score', value=f'{metrics.overall_score:.2f}')}"
             f" · {photo.captured_at:%Y-%m-%d %H:%M}"
@@ -653,6 +735,37 @@ def render_statistics(pipe: Pipeline) -> None:
             column.metric(name, stats.print_sizes.get(name, 0))
 
 
+def on_gallery_page(target: int) -> None:
+    """Callback: show another gallery page."""
+    st.session_state["gallery_page"] = target
+
+
+def render_gallery_nav(current: int, page_count: int, where: str) -> None:
+    """First / previous / next / last buttons with the page position."""
+    if page_count <= 1:
+        return
+    cols = st.columns([1, 1, 2, 1, 1])
+    jumps = (
+        (cols[0], "first", 1, current > 1),
+        (cols[1], "prev", current - 1, current > 1),
+        (cols[3], "next", current + 1, current < page_count),
+        (cols[4], "last", page_count, current < page_count),
+    )
+    for column, name, target, enabled in jumps:
+        column.button(
+            t(f"gal_{name}"),
+            key=f"gal_{name}_{where}",
+            on_click=on_gallery_page,
+            args=(target,),
+            disabled=not enabled,
+            width="stretch",
+        )
+    label = t("page_of", cur=current, n=page_count)
+    cols[2].markdown(
+        f"<div style='text-align:center;padding-top:6px'>{label}</div>", unsafe_allow_html=True
+    )
+
+
 def render_cull_tab(pipe: Pipeline) -> None:
     """Tab 1: dashboard metrics and the interactive curation gallery."""
     st.caption(t("cull_intro"))
@@ -719,12 +832,23 @@ def render_cull_tab(pipe: Pipeline) -> None:
         st.info(t("no_match"))
         return
 
-    page_count = (len(photos) - 1) // GALLERY_PAGE_SIZE + 1
-    current = min(st.session_state.get("gallery_page", 1), page_count)
+    per_page = int(
+        row2[3].number_input(
+            t("per_page"),
+            4,
+            500,
+            DEFAULT_PER_PAGE,
+            step=4,
+            key="gallery_per_page",
+            help=t("per_page_help"),
+        )
+    )
+    page_count = (len(photos) - 1) // per_page + 1
+    current = min(max(st.session_state.get("gallery_page", 1), 1), page_count)
     st.session_state["gallery_page"] = current
-    row2[3].number_input(t("page_of", n=page_count), 1, page_count, key="gallery_page", step=1)
-    start = (current - 1) * GALLERY_PAGE_SIZE
-    visible = photos[start : start + GALLERY_PAGE_SIZE]
+    start = (current - 1) * per_page
+    visible = photos[start : start + per_page]
+    render_gallery_nav(current, page_count, "top")
     st.caption(t("showing", a=start + 1, b=start + len(visible), c=len(photos)))
 
     for row_start in range(0, len(visible), GALLERY_COLUMNS):
@@ -734,6 +858,7 @@ def render_cull_tab(pipe: Pipeline) -> None:
         ):
             with column:
                 render_photo_card(photo)
+    render_gallery_nav(current, page_count, "bottom")
 
 
 # ----------------------------------------------------------- tab 2: organize
@@ -748,7 +873,7 @@ def organize_options(strategy: OrganizationStrategy) -> OrganizeOptions:
 
     st.markdown(f"**{t('options')}**")
     max_per_folder: int | None = None
-    if not renaming:
+    if not renaming and strategy is not OrganizationStrategy.BY_DAY:
         limit_cols = st.columns([3, 2])
         if limit_cols[0].checkbox(t("limit_on"), key="organize_limit_on", help=t("limit_on_help")):
             max_per_folder = int(
@@ -757,7 +882,10 @@ def organize_options(strategy: OrganizationStrategy) -> OrganizeOptions:
                 )
             )
     rename = renaming or st.checkbox(
-        t("rename_on"), key="organize_rename", help=t("rename_on_help")
+        t("rename_on"),
+        value=strategy is OrganizationStrategy.BY_DAY,
+        key=f"organize_rename_{strategy.value}",
+        help=t("rename_on_help"),
     )
     keep_old = bool(rename) and st.checkbox(
         t("rename_keep"), key="organize_keep", help=t("rename_keep_help")
@@ -1133,9 +1261,10 @@ def render_studio_tab(pipe: Pipeline) -> None:
         if thumb is not None:
             row[0].image(str(thumb), width="stretch")
         row[1].markdown(
-            f"**{t('slot', n=slot + 1)}** · {photo.name}  \n"
+            f"**{t('slot', n=slot + 1)}** · {ltr(photo.name)}  \n"
             f"{stars_text(photo.star_rating)} · {scene_name(photo.scene)} · "
-            f"{shape_name(photo.orientation)} · {print_size_text(photo)}"
+            f"{shape_name(photo.orientation)} · {print_size_text(photo)}",
+            unsafe_allow_html=True,
         )
         row[2].button(
             t("earlier"),

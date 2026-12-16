@@ -90,6 +90,10 @@ class FolderOrganizer:
               (quality or manual rejections) or ``_Rejected_Duplicates/``
               (burst duplicates). A keeper that still sits in one of those
               folders (because the user restored it) returns to the root.
+            * ``BY_DAY``: *every* photo (keeper or not) goes to a folder named
+              after its capture date, ``YYYY-MM-DD``. This is the preparation
+              step: afterwards each day folder can be opened and culled on its
+              own.
             * ``BY_EVENT``: keepers go to ``<cluster title>/``.
             * ``BY_SCENE``: keepers go to ``Landscapes/``, ``Portraits/``,
               ``Groups/`` or ``General/``.
@@ -171,6 +175,7 @@ class FolderOrganizer:
             limit is None
             or strategy is OrganizationStrategy.CULL_REJECTED
             or strategy is OrganizationStrategy.RENAME_BY_DATE
+            or strategy is OrganizationStrategy.BY_DAY
         ):
             return {photo.photo_id for photo in ordered}
 
@@ -230,6 +235,8 @@ class FolderOrganizer:
                 if photo.rejection_category is RejectionCategory.DUPLICATE:
                     return REJECTED_DUPLICATES_DIR
                 return REJECTED_QUALITY_DIR
+            case OrganizationStrategy.BY_DAY:
+                return f"{photo.captured_at:%Y-%m-%d}"
             case OrganizationStrategy.BY_EVENT:
                 if not photo.is_selected or photo.cluster_id is None:
                     return None
