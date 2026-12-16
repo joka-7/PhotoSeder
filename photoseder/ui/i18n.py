@@ -22,8 +22,8 @@ EN: dict[str, str] = {
         "Find the good photos in a big folder, throw out the blurry and repeated ones, "
         "sort them into folders and rename them by date — **100% on this computer**. "
         "No photo, path or piece of metadata is ever sent anywhere.\n\n"
-        "**To begin**, paste the path of a photo folder in the sidebar and press "
-        "**Open & scan**. Then follow the tabs from left to right. Open the **Guide** "
+        "**To begin**, press **Choose a folder…** in the sidebar and pick your photo "
+        "folder; it is scanned right away. Then follow the tabs from left to right. Open the **Guide** "
         "tab for an explanation of everything on screen."
     ),
     "folder": "Folder",
@@ -44,6 +44,9 @@ EN: dict[str, str] = {
         "'Copy as path'."
     ),
     "photo_folder_placeholder": r"e.g. C:\Photos\Trip or /home/me/Pictures/Trip",
+    "browse": "Choose a folder…",
+    "browse_title": "Choose the folder with your photos",
+    "browse_failed": "No folder was chosen (or the folder window could not open). You can also paste the path below.",
     "open_scan": "Open & scan",
     "rescan": "Rescan folder",
     "enter_folder": "Enter the path of a folder that contains photos.",
@@ -557,8 +560,8 @@ HE: dict[str, str] = {
         "מצאו את התמונות הטובות בתיקייה גדולה, זרקו את המטושטשות והחוזרות, מיינו אותן "
         "לתיקיות ושנו את השמות שלהן לפי תאריך — **הכול על המחשב שלכם**. שום תמונה, "
         "נתיב או מידע אחר לא נשלחים לשום מקום.\n\n"
-        "**בשביל להתחיל**, הדביקו בסרגל הצד את הנתיב של תיקיית התמונות ולחצו על "
-        "**פתיחה וסריקה**. אחר כך עברו על הלשוניות לפי הסדר. בלשונית **הסבר** יש "
+        "**בשביל להתחיל**, לחצו בסרגל הצד על **בחירת תיקייה…** ובחרו את תיקיית "
+        "התמונות. הסריקה מתחילה מיד. אחר כך עברו על הלשוניות לפי הסדר. בלשונית **הסבר** יש "
         "הסבר על כל מה שרואים על המסך."
     ),
     "folder": "תיקייה",
@@ -578,6 +581,9 @@ HE: dict[str, str] = {
         "בחלונות: לחיצה על התיקייה עם הכפתור הימני תוך כדי Shift, ואז 'העתק כנתיב'."
     ),
     "photo_folder_placeholder": r"למשל C:\Photos\Trip או /home/me/Pictures/Trip",
+    "browse": "בחירת תיקייה…",
+    "browse_title": "בחרו את התיקייה עם התמונות",
+    "browse_failed": "לא נבחרה תיקייה (או שחלון התיקיות לא נפתח). אפשר גם להדביק את הנתיב למטה.",
     "open_scan": "פתיחה וסריקה",
     "rescan": "סריקה מחדש",
     "enter_folder": "הכניסו נתיב של תיקייה שיש בה תמונות.",

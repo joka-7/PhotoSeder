@@ -54,6 +54,7 @@ from photoseder.orchestrator.pipeline import (  # noqa: E402
     DEFAULT_ALBUM_FILENAME,
     Pipeline,
 )
+from photoseder.services.folder_picker import pick_folder  # noqa: E402
 from photoseder.services.folders import list_photo_folders  # noqa: E402
 from photoseder.services.interfaces import ExportOptions  # noqa: E402
 from photoseder.services.labels import event_label  # noqa: E402
@@ -385,6 +386,15 @@ def render_folder_navigation(pipe: Pipeline) -> None:
     )
 
 
+def browse_for_folder() -> None:
+    """Button callback: let the user pick the folder in the system's own dialog."""
+    chosen = pick_folder(t("browse_title"))
+    if chosen:
+        st.session_state["pending_open"] = chosen
+    else:
+        st.session_state["browse_failed"] = True
+
+
 def render_sidebar() -> None:
     """Language, folder selection and analysis settings."""
     st.sidebar.radio(
@@ -403,6 +413,16 @@ def render_sidebar() -> None:
         open_folder(pending, home=False)
 
     pipe = pipeline()
+    st.sidebar.button(
+        t("browse"),
+        key="browse_folder",
+        icon=":material/folder_open:",
+        type="primary",
+        width="stretch",
+        on_click=browse_for_folder,
+    )
+    if st.session_state.pop("browse_failed", False):
+        st.sidebar.warning(t("browse_failed"))
     st.session_state.setdefault("folder_text", str(pipe.root) if pipe else "")
     folder_text = st.sidebar.text_input(
         t("photo_folder"),
@@ -411,7 +431,7 @@ def render_sidebar() -> None:
         help=t("photo_folder_help"),
     )
     label = t("rescan") if pipe and same_folder(pipe.root, folder_text) else t("open_scan")
-    if st.sidebar.button(label, type="primary", width="stretch"):
+    if st.sidebar.button(label, width="stretch"):
         open_folder(folder_text)
         st.rerun()
 
