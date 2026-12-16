@@ -45,6 +45,13 @@ On Windows you can also double-click `PhotoSeder.bat` in the repository folder, 
 to it on the desktop. It uses Edge or Chrome, which Windows already has, and stops the local
 server when you close the window.
 
+### Windows installer (no Python needed)
+
+`.github/workflows/desktop.yml` builds a Windows program with PyInstaller and wraps it in an
+installer. Each run uploads `PhotoSeder-Setup-*.exe` and a portable zip as artifacts of the run;
+pushing a `v*` tag publishes them as a release. The installer needs no administrator rights and
+adds a Start-menu entry and an optional desktop shortcut.
+
 Optional:
 
 ```bash

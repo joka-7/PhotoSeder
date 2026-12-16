@@ -1,0 +1,93 @@
+name: Windows desktop app
+
+on:
+  pull_request:
+    paths:
+      - "packaging/**"
+      - "photoseder/launcher.py"
+      - "photoseder/ui/**"
+      - "pyproject.toml"
+      - ".github/workflows/desktop.yml"
+  push:
+    branches: ["main"]
+    tags: ["v*"]
+  workflow_dispatch:
+
+concurrency:
+  group: desktop-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -e ".[desktop,build]"
+      - name: Bundle the executable
+        run: pyinstaller packaging/photoseder.spec --noconfirm
+
+      - name: Check the native window libraries were bundled
+        shell: pwsh
+        run: |
+          $check = Start-Process -FilePath "dist/PhotoSeder/PhotoSeder.exe" `
+            -ArgumentList "--self-test" -Wait -PassThru
+          if ($check.ExitCode -ne 0) { throw "The window libraries are missing from the bundle" }
+
+      - name: Smoke-test the executable
+        shell: pwsh
+        run: |
+          $app = Start-Process -FilePath "dist/PhotoSeder/PhotoSeder.exe" `
+            -ArgumentList "--no-window", "--port", "8791" -PassThru
+          $ok = $false
+          foreach ($i in 1..90) {
+            try {
+              $r = Invoke-WebRequest http://127.0.0.1:8791/_stcore/health -UseBasicParsing
+              if ($r.StatusCode -eq 200) { $ok = $true; break }
+            } catch { Start-Sleep -Seconds 1 }
+          }
+          if (-not $ok) { throw "The executable did not start" }
+          Stop-Process -Id $app.Id -Force
+          Write-Host "Executable started and served the app."
+
+      - name: Version
+        id: version
+        shell: pwsh
+        run: |
+          if ("${{ github.ref_type }}" -eq "tag") { $v = "${{ github.ref_name }}".TrimStart("v") }
+          else { $v = "0.0.0-dev.${{ github.run_number }}" }
+          "value=$v" >> $env:GITHUB_OUTPUT
+
+      - name: Build the installer
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup --no-progress -y }
+          & $iscc "/DAppVersion=${{ steps.version.outputs.value }}" packaging/installer.iss
+          if ($LASTEXITCODE -ne 0) { throw "Installer build failed" }
+
+      - name: Portable zip
+        shell: pwsh
+        run: |
+          Compress-Archive -Path dist/PhotoSeder/* `
+            -DestinationPath "dist/PhotoSeder-Portable-${{ steps.version.outputs.value }}.zip"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PhotoSeder-Windows-${{ steps.version.outputs.value }}
+          path: |
+            dist/PhotoSeder-Setup-*.exe
+            dist/PhotoSeder-Portable-*.zip
+          if-no-files-found: error
+
+      - name: Publish release
+        if: github.ref_type == 'tag'
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/PhotoSeder-Setup-*.exe
+            dist/PhotoSeder-Portable-*.zip

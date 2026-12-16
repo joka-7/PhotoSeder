@@ -24,6 +24,8 @@ photoseder = "photoseder.launcher:main"
 [project.optional-dependencies]
 dev = ["pytest>=8", "ruff>=0.5"]
 heic = ["pillow-heif>=0.16"]
+desktop = ["pywebview>=5.3"]
+build = ["pyinstaller>=6.10"]
 
 [tool.setuptools.packages.find]
 include = ["photoseder*"]
