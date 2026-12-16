@@ -100,6 +100,11 @@ class AnalysisConfig:
             were taken far apart in time (not only within the burst window).
         event_gap_hours: Time gap that starts a new event cluster.
         hero_threshold: Minimum overall score for a ``HERO_SINGLE`` page.
+        eyes_check_min_face: Smallest face, as a share of the photo, on which
+            the eyes are checked. ``0`` switches the eye check off. Tiny
+            "faces" (often false detections in scenery) are ignored.
+        eyes_check_strict: Also flag a face as having closed eyes when only
+            one eye was found (default: only when none was found).
         hero_min_print_score: Minimum :attr:`PhotoItem.print_score` (how large
             the photo can be printed) for a ``HERO_SINGLE`` page; a photo with
             too few pixels is never blown up to a full page.
@@ -117,6 +122,8 @@ class AnalysisConfig:
     event_gap_hours: float = 3.0
     hero_threshold: float = 0.82
     hero_min_print_score: float = 0.25
+    eyes_check_min_face: float = 0.04
+    eyes_check_strict: bool = False
 
     def to_dict(self) -> JsonDict:
         """Serialize to a JSON-compatible dictionary."""
@@ -194,6 +201,12 @@ class QualityMetrics:
     resolution: float = 0.0
     eyes_open: float = 1.0
     overall_score: float = 0.0
+
+    def eye_check_faces(self, config: AnalysisConfig) -> list[FaceBox]:
+        """Faces large enough for the eye check (none when it is switched off)."""
+        if config.eyes_check_min_face <= 0:
+            return []
+        return [face for face in self.faces if face.area_ratio >= config.eyes_check_min_face]
 
     @property
     def face_count(self) -> int:

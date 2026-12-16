@@ -72,6 +72,7 @@ class LayoutTemplate(StrEnum):
 class OrganizationStrategy(StrEnum):
     """Physical folder organization modes supported by the organizer."""
 
+    BY_DAY = "by_day"
     CULL_REJECTED = "cull_rejected"
     BY_EVENT = "by_event"
     BY_SCENE = "by_scene"

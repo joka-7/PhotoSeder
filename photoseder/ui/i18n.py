@@ -27,6 +27,14 @@ EN: dict[str, str] = {
         "tab for an explanation of everything on screen."
     ),
     "folder": "Folder",
+    "step1_t": "Scan & cull",
+    "step1_d": "Blurry, badly lit and repeated photos are set aside. You can restore any of them.",
+    "step2_t": "Folders & names",
+    "step2_d": "Sort into folders by day, event or type, and rename files by date and time.",
+    "step3_t": "Album",
+    "step3_d": "Optional: lay out the kept photos as album pages.",
+    "step4_t": "Edit & export",
+    "step4_d": "Adjust the pages and export a file that is ready to print.",
     "no_photos": "No photos were found in this folder.",
     # ------------------------------------------------------------- sidebar
     "photo_folder": "Photo folder",
@@ -180,7 +188,13 @@ EN: dict[str, str] = {
     "sort_worst": "Score: worst first",
     "sort_size": "Print size: largest first",
     "no_match": "No photos match these filters.",
-    "page_of": "Page (of {n})",
+    "page_of": "Page {cur} of {n}",
+    "per_page": "Photos per page",
+    "per_page_help": "How many photos the gallery shows on each page. Type a number or use the arrows.",
+    "gal_first": "First",
+    "gal_prev": "Previous",
+    "gal_next": "Next",
+    "gal_last": "Last",
     "showing": "Showing {a}-{b} of {c} photos.",
     "preview_missing": "Preview unavailable",
     "score": "score {value}",
@@ -224,6 +238,32 @@ EN: dict[str, str] = {
     "org_header": "Sort photos into folders",
     "strategy": "What to do",
     "mode": "How to move the files",
+    "nav_title": "Work folder by folder",
+    "nav_text": "After sorting the photos into day folders, open one folder at a time and go through the steps for it.",
+    "nav_at_home": "You are in the main folder. It has {n} sub-folders with photos.",
+    "nav_at": "Folder {i} of {n}: {name} ({count} photos)",
+    "nav_prev": "Previous",
+    "nav_next": "Next",
+    "nav_jump": "Go to folder",
+    "nav_main": "Main folder ({name})",
+    "eyes_section": "Eyes",
+    "eyes_min": "Check eyes only on faces covering at least (% of the photo)",
+    "eyes_min_help": (
+        "Eye detection is rough, and it sometimes finds 'faces' that are not faces, for example in scenery. "
+        "Faces smaller than this share of the photo are ignored: they get no label and do not lower the score. "
+        "0 switches the eye check off completely. Default 4."
+    ),
+    "eyes_strict": "Strict: also flag when only one eye is found",
+    "eyes_strict_help": (
+        "Off: a face is flagged only when no eye is found at all, which allows slightly closed eyes. "
+        "On: one visible eye is not enough."
+    ),
+    "st_day": "Step 0: sort into day folders",
+    "st_day_help": (
+        "Do this first when you have many photos. Puts every photo, good or bad, in a folder named after "
+        "the day it was taken, like `2026-10-15`. Then open the folders one by one from the sidebar. "
+        "Turn on renaming to give the files clear time names."
+    ),
     "st_cull": "Set aside the rejected photos",
     "st_cull_help": (
         "Moves rejected photos into `_Rejected_Quality` (blurry, dark, bright) and "
@@ -410,6 +450,12 @@ You point PhotoSeder at a folder. It looks at every photo, **rejects** the bad a
 and helps you **sort** the rest into folders and **rename** them by date. An album is a bonus.
 Everything stays on your computer.
 
+### Many photos? Go day by day
+
+With hundreds of photos from several days, start with **Step 0** in tab 2: *sort into day folders*
+(turn on renaming so each file gets a clear date-and-time name). Then use **Work folder by folder** in the
+sidebar: open one day at a time, scan and cull it, organize it, and press *Next*.
+
 ### The four steps
 
 **1 · Scan & cull.** The scan measures each photo. Then you see numbers and a gallery. Use the
@@ -435,8 +481,9 @@ filters to look at rejected photos and restore the ones that were rejected by mi
 
 Each photo shows its problems as coloured labels on the picture itself: **red** for what makes a photo
 get rejected (blurry, too dark, too bright, flat, repeat) and **orange** for warnings (eyes may be
-closed, too small to print). When eyes may be closed, a **red frame** is drawn around that face.
-Eye detection is approximate: glasses, side views and small faces can trigger it by mistake.
+closed, too small to print).
+Eye detection is approximate: glasses, side views and small faces can trigger it by mistake, so you can
+change how it behaves in the settings (the *Eyes* section).
 
 ### Rejected photos, and repeats
 
@@ -471,6 +518,8 @@ as `2026-10-15_Morning`, and chapters in the album.
 - **Blur sensitivity** — higher rejects more photos as blurry.
 - **Reject below overall score** and **exposure score** — the minimums to stay.
 - **Full page from score** and **print score** — what a photo needs to get a full album page.
+- **Check eyes only on faces covering at least** — faces smaller than this share of the photo are never judged
+  (0 = no eye check). **Strict** also flags a face when only one eye is found.
 - **Burst window** — how close in time two photos must be to count as repeats.
 - **How alike photos must be** — how similar they must look.
 - **Find look-alikes even when taken far apart** — compare all photos, not just neighbours in time.
@@ -513,6 +562,14 @@ HE: dict[str, str] = {
         "הסבר על כל מה שרואים על המסך."
     ),
     "folder": "תיקייה",
+    "step1_t": "סריקה וניפוי",
+    "step1_d": "תמונות מטושטשות, חשוכות וחוזרות מופרדות הצידה. אפשר להחזיר כל אחת מהן.",
+    "step2_t": "תיקיות ושמות",
+    "step2_d": "מיון לתיקיות לפי יום, אירוע או סוג, ושינוי שמות לפי תאריך ושעה.",
+    "step3_t": "אלבום",
+    "step3_d": "לא חובה: סידור התמונות שנבחרו בעמודי אלבום.",
+    "step4_t": "עריכה וייצוא",
+    "step4_d": "מתקנים את העמודים ומייצאים קובץ מוכן להדפסה.",
     "no_photos": "לא נמצאו תמונות בתיקייה הזאת.",
     # ------------------------------------------------------------- sidebar
     "photo_folder": "תיקיית תמונות",
@@ -661,7 +718,13 @@ HE: dict[str, str] = {
     "sort_worst": "ציון: מהגרוע לטוב",
     "sort_size": "גודל הדפסה: מהגדול לקטן",
     "no_match": "אין תמונות שמתאימות לסינון הזה.",
-    "page_of": "עמוד (מתוך {n})",
+    "page_of": "עמוד {cur} מתוך {n}",
+    "per_page": "תמונות בעמוד",
+    "per_page_help": "כמה תמונות הגלריה מציגה בכל עמוד. אפשר להקליד מספר או להשתמש בחצים.",
+    "gal_first": "הראשון",
+    "gal_prev": "הקודם",
+    "gal_next": "הבא",
+    "gal_last": "האחרון",
     "showing": "מוצגות {a} עד {b} מתוך {c} תמונות.",
     "preview_missing": "אין תצוגה מקדימה",
     "score": "ציון {value}",
@@ -705,6 +768,32 @@ HE: dict[str, str] = {
     "org_header": "מיון תמונות לתיקיות",
     "strategy": "מה לעשות",
     "mode": "איך להעביר את הקבצים",
+    "nav_title": "עבודה תיקייה אחרי תיקייה",
+    "nav_text": "אחרי שמיינתם את התמונות לתיקיות לפי ימים, פותחים תיקייה אחת בכל פעם ועוברים עליה בשלבים.",
+    "nav_at_home": "אתם בתיקייה הראשית. יש בה {n} תתי־תיקיות עם תמונות.",
+    "nav_at": "תיקייה {i} מתוך {n}: {name} ({count} תמונות)",
+    "nav_prev": "הקודמת",
+    "nav_next": "הבאה",
+    "nav_jump": "מעבר לתיקייה",
+    "nav_main": "התיקייה הראשית ({name})",
+    "eyes_section": "עיניים",
+    "eyes_min": "בדיקת עיניים רק בפנים שמכסים לפחות (% מהתמונה)",
+    "eyes_min_help": (
+        "זיהוי העיניים גס, ולפעמים הוא מוצא 'פנים' שהם לא פנים, למשל בנוף. "
+        "פנים קטנים מהאחוז הזה מהתמונה מתעלמים מהם: אין עליהם תווית והם לא מורידים את הציון. "
+        "0 מכבה את בדיקת העיניים לגמרי. ברירת מחדל 4."
+    ),
+    "eyes_strict": "מחמיר: לסמן גם כשנמצאה רק עין אחת",
+    "eyes_strict_help": (
+        "כבוי: פנים מסומנים רק כשלא נמצאה אף עין, וכך עיניים עצומות קצת לא נתפסות. "
+        "דלוק: עין אחת גלויה לא מספיקה."
+    ),
+    "st_day": "שלב 0: מיון לתיקיות לפי ימים",
+    "st_day_help": (
+        "כדאי להתחיל בזה כשיש הרבה תמונות. שם כל תמונה, טובה או לא, בתיקייה על שם היום שבו צולמה, "
+        "כמו `2026-10-15`. אחר כך פותחים את התיקיות אחת אחת מסרגל הצד. "
+        "הפעילו שינוי שמות כדי לתת לקבצים שמות זמן ברורים."
+    ),
     "st_cull": "הפרדת התמונות שנפסלו",
     "st_cull_help": (
         "מעביר את התמונות שנפסלו לתיקיות `_Rejected_Quality` (מטושטשות, כהות, בהירות) ו־"
@@ -885,6 +974,12 @@ HE: dict[str, str] = {
 ועוזר **למיין** את השאר לתיקיות ו**לשנות את שמותיהן** לפי תאריך. אלבום זה בונוס.
 הכול נשאר על המחשב שלכם.
 
+### הרבה תמונות? עובדים יום אחרי יום
+
+כשיש מאות תמונות מכמה ימים, מתחילים ב**שלב 0** בלשונית 2: *מיון לתיקיות לפי ימים*
+(הפעילו שינוי שמות כדי שכל קובץ יקבל שם ברור של תאריך ושעה). אחר כך משתמשים ב**עבודה תיקייה אחרי תיקייה**
+בסרגל הצד: פותחים יום אחד בכל פעם, סורקים וממיינים אותו, מסדרים אותו ולוחצים על *הבאה*.
+
 ### ארבעת השלבים
 
 **1 · סריקה וניפוי.** הסריקה מודדת כל תמונה. אחר כך רואים מספרים וגלריה. בעזרת
@@ -909,9 +1004,8 @@ HE: dict[str, str] = {
 ### בעיות שמסומנות על התמונה
 
 כל תמונה מציגה את הבעיות שלה כתוויות צבעוניות על התמונה עצמה: **באדום** מה שגורם לפסילה (מטושטשת,
-כהה מדי, בהירה מדי, שטוחה, חוזרת) ו**בכתום** אזהרות (אולי עיניים עצומות, קטנה מדי להדפסה). כשייתכן שהעיניים
-עצומות, מצויירת **מסגרת אדומה** סביב הפנים האלה. זיהוי העיניים בקירוב: משקפיים, צד הפנים ופנים קטנים
-עלולים להפעיל אותו בטעות.
+כהה מדי, בהירה מדי, שטוחה, חוזרת) ו**בכתום** אזהרות (אולי עיניים עצומות, קטנה מדי להדפסה). זיהוי העיניים בקירוב: משקפיים, צד הפנים ופנים קטנים
+עלולים להפעיל אותו בטעות, ולכן אפשר לשנות את ההתנהגות שלו בהגדרות (החלק *עיניים*).
 
 ### תמונות שנפסלו, וכפילויות
 
@@ -945,6 +1039,8 @@ HE: dict[str, str] = {
 - **רגישות לטשטוש** — ערך גבוה פוסל יותר תמונות כמטושטשות.
 - **פסילה מתחת לציון כללי** ו**ציון חשיפה** — המינימום כדי להישאר.
 - **עמוד שלם מציון** ו**ציון הדפסה** — מה תמונה צריכה כדי לקבל עמוד שלם באלבום.
+- **בדיקת עיניים רק בפנים שמכסים לפחות** — פנים קטנים מהאחוז הזה מהתמונה לא נבדקים
+  (0 = בלי בדיקת עיניים). **מחמיר** מסמן גם כשנמצאה רק עין אחת.
 - **חלון צילום רצף** — כמה קרוב בזמן שתי תמונות צריכות להיות כדי להיחשב חוזרות.
 - **כמה התמונות צריכות להיות דומות** — עד כמה הן צריכות להיראות דומות.
 - **חיפוש תמונות דומות גם אם צולמו בזמנים רחוקים** — משווה את כל התמונות, לא רק שכנות בזמן.
