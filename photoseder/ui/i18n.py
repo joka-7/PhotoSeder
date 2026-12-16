@@ -209,6 +209,13 @@ EN: dict[str, str] = {
     "reason_low": "Low overall quality (score {v})",
     "reason_dup": "Repeat: a better, similar photo was kept",
     "reason_manual": "Rejected by you",
+    "prob_blurry": "Blurry",
+    "prob_overexposed": "Too bright",
+    "prob_underexposed": "Too dark",
+    "prob_low_contrast": "Flat, low contrast",
+    "prob_closed_eyes": "Eyes may be closed",
+    "prob_repeat": "Repeat",
+    "prob_low_res": "Too small to print",
     # --------------------------------------------------------------- tab 2
     "org_intro": (
         "Turn the decisions into real folders on disk. **Always press Preview first** — it "
@@ -423,6 +430,13 @@ filters to look at rejected photos and restore the ones that were rejected by mi
 - **Open eyes** — whether the eyes of detected faces are visible. Approximate; glasses and profiles confuse it.
 - **Overall score** — a number from 0 to 1 that combines the four (sharpness counts most).
 - **Stars** — the score as 1 to 5 stars: 0.85+ is 5, 0.70+ is 4, 0.55+ is 3, 0.40+ is 2, lower is 1 (rejected).
+
+### Problems shown on the picture
+
+Each photo shows its problems as coloured labels on the picture itself: **red** for what makes a photo
+get rejected (blurry, too dark, too bright, flat, repeat) and **orange** for warnings (eyes may be
+closed, too small to print). When eyes may be closed, a **red frame** is drawn around that face.
+Eye detection is approximate: glasses, side views and small faces can trigger it by mistake.
 
 ### Rejected photos, and repeats
 
@@ -676,6 +690,13 @@ HE: dict[str, str] = {
     "reason_low": "איכות כללית נמוכה (ציון {v})",
     "reason_dup": "חוזרת: נשארה תמונה דומה טובה יותר",
     "reason_manual": "נפסלה על ידכם",
+    "prob_blurry": "מטושטשת",
+    "prob_overexposed": "בהירה מדי",
+    "prob_underexposed": "כהה מדי",
+    "prob_low_contrast": "שטוחה, ניגודיות נמוכה",
+    "prob_closed_eyes": "אולי עיניים עצומות",
+    "prob_repeat": "חוזרת",
+    "prob_low_res": "קטנה מדי להדפסה",
     # --------------------------------------------------------------- tab 2
     "org_intro": (
         "כאן הופכים את ההחלטות לתיקיות אמיתיות בדיסק. **תמיד לחצו קודם על תצוגה מקדימה** — "
@@ -884,6 +905,13 @@ HE: dict[str, str] = {
 - **עיניים פקוחות** — אם העיניים של הפנים שזוהו נראות. זה בקירוב; משקפיים ופרופיל מבלבלים אותו.
 - **ציון כללי** — מספר בין 0 ל־1 שמשלב את הארבעה (החדות הכי חשובה).
 - **כוכבים** — הציון כ־1 עד 5 כוכבים: 0.85 ומעלה = 5, 0.70 ומעלה = 4, 0.55 ומעלה = 3, 0.40 ומעלה = 2, מתחת = 1 (נפסלה).
+
+### בעיות שמסומנות על התמונה
+
+כל תמונה מציגה את הבעיות שלה כתוויות צבעוניות על התמונה עצמה: **באדום** מה שגורם לפסילה (מטושטשת,
+כהה מדי, בהירה מדי, שטוחה, חוזרת) ו**בכתום** אזהרות (אולי עיניים עצומות, קטנה מדי להדפסה). כשייתכן שהעיניים
+עצומות, מצויירת **מסגרת אדומה** סביב הפנים האלה. זיהוי העיניים בקירוב: משקפיים, צד הפנים ופנים קטנים
+עלולים להפעיל אותו בטעות.
 
 ### תמונות שנפסלו, וכפילויות
 

@@ -59,7 +59,12 @@ from photoseder.services.layout_planner import (  # noqa: E402
     MAX_PHOTOS_PER_PAGE,
     compatible_templates,
 )
-from photoseder.services.thumbnails import ThumbnailCache  # noqa: E402
+from photoseder.services.problems import (  # noqa: E402
+    Problem,
+    detect_problems,
+    mark_problem_faces,
+)
+from photoseder.services.thumbnails import ThumbnailCache, jpeg_data_uri  # noqa: E402
 from photoseder.ui.i18n import DEFAULT_LANGUAGE, LANGUAGES, translate  # noqa: E402
 
 GALLERY_COLUMNS = 4
@@ -472,12 +477,43 @@ def filter_photos(
     ]
 
 
+def card_image_html(photo: PhotoItem, problems: list[Problem]) -> str | None:
+    """The thumbnail with its problems written on it, as HTML.
+
+    Red labels are defects that lead to rejection, orange ones are warnings; a
+    face whose eyes look closed gets a red frame drawn on the picture itself.
+    """
+    thumb = thumbnails().path_for(photo)
+    if thumb is None:
+        return None
+    try:
+        data = mark_problem_faces(thumb.read_bytes(), photo)
+    except OSError:
+        return None
+    labels = "".join(
+        f'<span style="background:{"#c0392b" if p.is_serious else "#d97706"};color:#fff;'
+        'padding:2px 9px;border-radius:12px;font-size:12px;font-weight:600;'
+        f'box-shadow:0 1px 3px rgba(0,0,0,.4)">{"⛔" if p.is_serious else "⚠"} '
+        f"{t(f'prob_{p.value}')}</span>"
+        for p in problems
+    )
+    border = "3px solid #c0392b" if not photo.is_selected else "3px solid transparent"
+    return (
+        '<div style="position:relative;line-height:0">'
+        f'<img src="{jpeg_data_uri(data)}" alt="{photo.name}" '
+        f'style="width:100%;border-radius:8px;border:{border};box-sizing:border-box">'
+        '<div style="position:absolute;top:8px;left:8px;right:8px;display:flex;'
+        f'flex-wrap:wrap;gap:4px;line-height:1.2;direction:{"rtl" if lang() == "he" else "ltr"}">'
+        f"{labels}</div></div>"
+    )
+
+
 def render_photo_card(photo: PhotoItem) -> None:
     """One gallery card: thumbnail, facts and the curation controls."""
     with st.container(border=True):
-        thumb = thumbnails().path_for(photo)
-        if thumb is not None:
-            st.image(str(thumb), width="stretch")
+        image_html = card_image_html(photo, detect_problems(photo, pipeline().state.config))
+        if image_html is not None:
+            st.markdown(image_html, unsafe_allow_html=True)
         else:
             st.warning(t("preview_missing"))
 

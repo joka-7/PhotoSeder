@@ -336,3 +336,29 @@ def test_album_export_in_hebrew(pipeline: Pipeline) -> None:
     html = pipeline.export_album(ExportOptions(language="he")).read_text(encoding="utf-8")
     assert '<html lang="he">' in html
     assert "תמונות" in html and "בוקר" in html
+
+
+def test_problems_are_named_and_faces_are_framed(pipeline: Pipeline) -> None:
+    import io
+
+    from PIL import Image
+
+    from photoseder.domain.models import FaceBox
+    from photoseder.services.problems import Problem, detect_problems, mark_problem_faces
+
+    config = pipeline.state.config
+    photos = by_name(pipeline)
+    assert Problem.BLURRY in detect_problems(photos["b_blurry.jpg"], config)
+    assert Problem.UNDEREXPOSED in detect_problems(photos["c_dark.jpg"], config)
+    assert Problem.OVEREXPOSED in detect_problems(photos["d_bright.jpg"], config)
+    assert Problem.REPEAT in detect_problems(photos["e_burst2.jpg"], config)
+    assert detect_problems(photos["a_sharp.jpg"], config) == []
+
+    photo = photos["a_sharp.jpg"]
+    photo.metrics.faces = [FaceBox(0.25, 0.25, 0.5, 0.5, eyes_detected=0)]
+    assert Problem.CLOSED_EYES in detect_problems(photo, config)
+    buffer = io.BytesIO()
+    Image.new("RGB", (200, 200), (255, 255, 255)).save(buffer, format="JPEG")
+    marked = Image.open(io.BytesIO(mark_problem_faces(buffer.getvalue(), photo))).convert("RGB")
+    red, green, _ = marked.getpixel((50, 100))
+    assert red > 150 and green < 120  # the frame is drawn on the picture
