@@ -45,13 +45,6 @@ class CountingAnalyzer(OpenCvImageAnalyzer):
         return super().analyze(root, rel_path)
 
 
-@pytest.fixture
-def pipeline(library: Path) -> Pipeline:
-    pipe = Pipeline(library)
-    pipe.scan_and_analyze()
-    return pipe
-
-
 def by_name(pipe: Pipeline) -> dict:
     return {photo.name: photo for photo in pipe.state.photos.values()}
 

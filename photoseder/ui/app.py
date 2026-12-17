@@ -331,6 +331,10 @@ def run_scan(pipe: Pipeline) -> None:
     if result.removed:
         parts.append(t("scan_removed", n=result.removed))
     flash(t("scan_done", parts=", ".join(parts)))
+    if result.reanalyzed_all:
+        flash(t("scan_reread"))
+    elif not result.full_scan:
+        flash(t("scan_fast", n=result.rescored))
     if result.errors:
         flash(t("unreadable_flash", n=len(result.errors)), "warning")
 
@@ -448,97 +452,84 @@ def render_sidebar() -> None:
     config = pipe.state.config
     st.sidebar.subheader(t("settings_title"))
     st.sidebar.caption(t("settings_intro"))
-    with st.sidebar.form("thresholds"):
-        st.markdown(f"**{t('quality_section')}**")
-        blur = st.slider(
-            t("blur"), 20, 400, int(config.blur_threshold), step=10, help=t("blur_help")
+    key = f"{lk('cfg')}_{pipe.root}"  # each folder keeps its own sliders
+    side = st.sidebar
+    side.markdown(f"**{t('quality_section')}**")
+    blur = side.slider(
+        t("blur"), 20, 400, int(config.blur_threshold), step=10, help=t("blur_help"),
+        key=f"{key}_blur",
+    )
+    reject = side.slider(
+        t("reject_score"), 0.20, 0.70, float(config.reject_threshold), step=0.01,
+        help=t("reject_score_help"), key=f"{key}_reject",
+    )
+    exposure_gate = side.slider(
+        t("exposure_gate"), 0.10, 0.70, float(config.exposure_gate), step=0.01,
+        help=t("exposure_gate_help"), key=f"{key}_exposure",
+    )
+    hero = side.slider(
+        t("hero"), 0.60, 0.95, float(config.hero_threshold), step=0.01,
+        help=t("hero_help"), key=f"{key}_hero",
+    )
+    hero_print = side.slider(
+        t("hero_print"), 0.0, 0.9, float(config.hero_min_print_score), step=0.05,
+        help=t("hero_print_help"), key=f"{key}_hero_print",
+    )
+    side.markdown(f"**{t('eyes_section')}**")
+    eyes_min = side.slider(
+        t("eyes_min"), 0, 30, round(config.eyes_check_min_face * 100),
+        help=t("eyes_min_help"), key=f"{key}_eyes_min",
+    )
+    eyes_strict = side.checkbox(
+        t("eyes_strict"), value=config.eyes_check_strict, help=t("eyes_strict_help"),
+        key=f"{key}_eyes_strict",
+    )
+    side.markdown(f"**{t('similar_section')}**")
+    window = side.slider(
+        t("window"), 1, 60, int(config.burst_window_seconds), help=t("window_help"),
+        key=f"{key}_window",
+    )
+    hamming = side.slider(
+        t("hamming"), 0, 16, int(config.burst_hamming_distance), help=t("hamming_help"),
+        key=f"{key}_hamming",
+    )
+    similar_anywhere = side.checkbox(
+        t("similar_anywhere"), value=config.similar_anywhere,
+        help=t("similar_anywhere_help"), key=f"{key}_similar",
+    )
+    gap = side.slider(
+        t("gap"), 0.5, 12.0, float(config.event_gap_hours), step=0.5, help=t("gap_help"),
+        key=f"{key}_gap",
+    )
+    # The sliders are live: whenever they differ from the thresholds the saved
+    # decisions were computed with, re-score from the cached measurements.
+    report = pipe.update_config(
+        dataclasses.replace(
+            config,
+            blur_threshold=float(blur),
+            reject_threshold=reject,
+            exposure_gate=exposure_gate,
+            hero_threshold=hero,
+            hero_min_print_score=hero_print,
+            burst_window_seconds=float(window),
+            burst_hamming_distance=hamming,
+            similar_anywhere=similar_anywhere,
+            eyes_check_min_face=eyes_min / 100,
+            eyes_check_strict=eyes_strict,
+            event_gap_hours=gap,
         )
-        reject = st.slider(
-            t("reject_score"),
-            0.20,
-            0.70,
-            float(config.reject_threshold),
-            step=0.01,
-            help=t("reject_score_help"),
-        )
-        exposure_gate = st.slider(
-            t("exposure_gate"),
-            0.10,
-            0.70,
-            float(config.exposure_gate),
-            step=0.01,
-            help=t("exposure_gate_help"),
-        )
-        hero = st.slider(
-            t("hero"),
-            0.60,
-            0.95,
-            float(config.hero_threshold),
-            step=0.01,
-            help=t("hero_help"),
-        )
-        hero_print = st.slider(
-            t("hero_print"),
-            0.0,
-            0.9,
-            float(config.hero_min_print_score),
-            step=0.05,
-            help=t("hero_print_help"),
-        )
-        st.markdown(f"**{t('eyes_section')}**")
-        eyes_min = st.slider(
-            t("eyes_min"),
-            0,
-            30,
-            round(config.eyes_check_min_face * 100),
-            help=t("eyes_min_help"),
-        )
-        eyes_strict = st.checkbox(
-            t("eyes_strict"), value=config.eyes_check_strict, help=t("eyes_strict_help")
-        )
-        st.markdown(f"**{t('similar_section')}**")
-        window = st.slider(
-            t("window"), 1, 60, int(config.burst_window_seconds), help=t("window_help")
-        )
-        hamming = st.slider(
-            t("hamming"),
-            0,
-            16,
-            int(config.burst_hamming_distance),
-            help=t("hamming_help"),
-        )
-        similar_anywhere = st.checkbox(
-            t("similar_anywhere"),
-            value=config.similar_anywhere,
-            help=t("similar_anywhere_help"),
-        )
-        gap = st.slider(
-            t("gap"),
-            0.5,
-            12.0,
-            float(config.event_gap_hours),
-            step=0.5,
-            help=t("gap_help"),
-        )
-        if st.form_submit_button(t("apply"), width="stretch"):
-            pipe.update_config(
-                dataclasses.replace(
-                    config,
-                    blur_threshold=float(blur),
-                    reject_threshold=reject,
-                    exposure_gate=exposure_gate,
-                    hero_threshold=hero,
-                    hero_min_print_score=hero_print,
-                    burst_window_seconds=float(window),
-                    burst_hamming_distance=hamming,
-                    similar_anywhere=similar_anywhere,
-                    eyes_check_min_face=eyes_min / 100,
-                    eyes_check_strict=eyes_strict,
-                    event_gap_hours=gap,
-                )
+    )
+    if report.changed:
+        for stale in ("preview", "gallery_page"):
+            st.session_state.pop(stale, None)
+        flash(
+            t(
+                "rescored",
+                n=report.rescored,
+                out=report.newly_rejected,
+                back=report.newly_kept,
             )
-            flash(t("applied"))
-            st.rerun()
+        )
     st.sidebar.caption(t("settings_foot"))
 
 

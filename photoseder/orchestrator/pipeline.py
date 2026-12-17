@@ -43,6 +43,7 @@ from photoseder.domain.enums import (
     SceneType,
 )
 from photoseder.domain.models import (
+    ANALYSIS_VERSION,
     AlbumPage,
     AnalysisConfig,
     EventCluster,
@@ -87,6 +88,12 @@ class ScanReport:
         moved: Files re-linked after being moved outside PhotoSeder.
         removed: Cached photos whose file disappeared.
         errors: ``rel_path -> reason`` for files that could not be decoded.
+        rescored: Photos whose scores and decisions were recomputed from the
+            cached measurements (no pixels read).
+        reanalyzed_all: The cached measurements were from an older analyzer
+            version, so every image was read again.
+        config_changed: The thresholds differed from the ones the saved
+            decisions were computed with, so they were re-evaluated.
     """
 
     analyzed: int = 0
@@ -94,6 +101,31 @@ class ScanReport:
     moved: int = 0
     removed: int = 0
     errors: dict[str, str] = field(default_factory=dict)
+    rescored: int = 0
+    reanalyzed_all: bool = False
+    config_changed: bool = False
+
+    @property
+    def full_scan(self) -> bool:
+        """Whether images were read at all (False: a fast re-score from cache)."""
+        return self.analyzed > 0
+
+
+@dataclass(slots=True)
+class RescoreReport:
+    """Outcome of applying new thresholds.
+
+    Attributes:
+        changed: The thresholds really differed (False: nothing was touched).
+        rescored: Photos recomputed from their cached measurements.
+        newly_rejected: Photos that were kept before and rejected now.
+        newly_kept: Photos that were rejected before and kept now.
+    """
+
+    changed: bool = False
+    rescored: int = 0
+    newly_rejected: int = 0
+    newly_kept: int = 0
 
 
 @dataclass(slots=True)
@@ -210,6 +242,13 @@ class Pipeline:
         discovered = self._state_store.discover(self._root, self._organizer.linked_copies())
         diff = self._state_store.diff(state, discovered)
         report = ScanReport(cached=diff.unchanged, moved=len(diff.moved), removed=len(diff.removed))
+        if state.analysis_version != ANALYSIS_VERSION:
+            # Measurements taken by an older analyzer cannot be trusted: read
+            # every image again (manual decisions are carried over below).
+            diff.modified = sorted({*diff.modified, *state.photos_by_path()} & set(discovered))
+            report.cached = 0
+            report.reanalyzed_all = True
+            state.analysis_version = ANALYSIS_VERSION
 
         for photo_id in diff.removed:
             state.photos.pop(photo_id, None)
@@ -249,7 +288,10 @@ class Pipeline:
                         progress(done, total, rel_path)
 
         state.unreadable.update(report.errors)
-        self.curate()
+        report.config_changed = bool(state.config_hash) and (
+            state.config_hash != state.config.fingerprint()
+        )
+        report.rescored = self.curate()
         return report
 
     @staticmethod
@@ -266,12 +308,16 @@ class Pipeline:
             photo.rejection_category = previous.rejection_category
             photo.rejection_reason = previous.rejection_reason
 
-    def curate(self) -> None:
+    def curate(self) -> int:
         """Re-apply all automatic decisions and save.
 
         Order matters: scores first (resets automatic rejections), then burst
         culling (needs fresh scores), then event clustering, then the album
-        is reconciled with the new keeper set.
+        is reconciled with the new keeper set. Only cached measurements are
+        used; manual decisions are left alone (see ``Analyzer.rescore``).
+
+        Returns:
+            Number of photos that were re-evaluated.
         """
         state = self._state
         photos = list(state.photos.values())
@@ -279,13 +325,43 @@ class Pipeline:
             self._analyzer.rescore(photo, state.config)
         self._deduplicator.mark_bursts(photos, state.config)
         state.clusters = self._deduplicator.cluster_events(photos, state.config)
+        state.config_hash = state.config.fingerprint()
         self._sync_album()
         self.save()
+        return len(photos)
 
-    def update_config(self, config: AnalysisConfig) -> None:
-        """Apply new thresholds; no image is re-read."""
-        self._state.config = config
-        self.curate()
+    @property
+    def config_is_current(self) -> bool:
+        """Whether the saved decisions were computed with the current thresholds."""
+        return self._state.config_hash == self._state.config.fingerprint()
+
+    def update_config(self, config: AnalysisConfig) -> RescoreReport:
+        """Apply new thresholds; no image is re-read.
+
+        Does nothing when the thresholds are the ones the decisions already
+        reflect, so calling it on every UI run is cheap.
+
+        Args:
+            config: The thresholds to use from now on.
+
+        Returns:
+            What changed. ``changed`` is False when nothing had to be redone.
+        """
+        state = self._state
+        if state.config_hash == config.fingerprint():
+            state.config = config
+            return RescoreReport()
+        before = {pid: p.is_selected for pid, p in state.photos.items()}
+        state.config = config
+        rescored = self.curate()
+        report = RescoreReport(changed=True, rescored=rescored)
+        for pid, photo in state.photos.items():
+            was_kept = before.get(pid, photo.is_selected)
+            if was_kept and not photo.is_selected:
+                report.newly_rejected += 1
+            elif not was_kept and photo.is_selected:
+                report.newly_kept += 1
+        return report
 
     def stats(self) -> DashboardStats:
         """Compute the dashboard numbers from the current state."""

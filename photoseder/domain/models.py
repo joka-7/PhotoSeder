@@ -17,6 +17,8 @@ Design notes:
 
 from __future__ import annotations
 
+import hashlib
+import json
 import uuid
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -37,6 +39,11 @@ type Fingerprint = tuple[int, int]
 """``(size_bytes, mtime_ns)`` — cheap change detector for cached analysis."""
 
 STATE_SCHEMA_VERSION = 1
+
+#: Version of the pixel measurements (blur, exposure, faces, hash...). Raise it
+#: whenever the analyzer measures something differently: cached measurements
+#: from an older version are then re-read from the images instead of reused.
+ANALYSIS_VERSION = 1
 
 IMAGE_EXTENSIONS: frozenset[str] = frozenset(
     {".jpg", ".jpeg", ".png", ".webp", ".bmp", ".tif", ".tiff", ".heic", ".heif"}
@@ -128,6 +135,16 @@ class AnalysisConfig:
     def to_dict(self) -> JsonDict:
         """Serialize to a JSON-compatible dictionary."""
         return {name: getattr(self, name) for name in self.__slots__}
+
+    def fingerprint(self) -> str:
+        """Deterministic SHA-256 of every parameter that shapes the decisions.
+
+        Two configs with the same fingerprint always give the same scores,
+        burst groups and events, so a fingerprint that matches the stored one
+        means nothing needs to be recomputed.
+        """
+        payload = json.dumps(self.to_dict(), sort_keys=True, separators=(",", ":"))
+        return hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
     @classmethod
     def from_dict(cls, data: JsonDict) -> AnalysisConfig:
@@ -627,6 +644,9 @@ class ProjectState:
         pages: Album pages in print order.
         unreadable: Files that could not be decoded, ``rel_path -> reason``.
         updated_at: Last time the state was saved.
+        config_hash: :meth:`AnalysisConfig.fingerprint` of the config the stored
+            scores and decisions were computed with (empty if never scored).
+        analysis_version: :data:`ANALYSIS_VERSION` the measurements came from.
     """
 
     root: Path
@@ -636,6 +656,8 @@ class ProjectState:
     pages: list[AlbumPage] = field(default_factory=list)
     unreadable: dict[str, str] = field(default_factory=dict)
     updated_at: datetime = field(default_factory=datetime.now)
+    config_hash: str = ""
+    analysis_version: int = ANALYSIS_VERSION
 
     def photos_by_path(self) -> dict[str, PhotoItem]:
         """Index photos by their current relative path."""
@@ -659,6 +681,8 @@ class ProjectState:
             "clusters": [cluster.to_dict() for cluster in self.clusters],
             "pages": [page.to_dict() for page in self.pages],
             "unreadable": dict(self.unreadable),
+            "config_hash": self.config_hash,
+            "analysis_version": self.analysis_version,
         }
 
     @classmethod
@@ -680,4 +704,7 @@ class ProjectState:
             pages=[AlbumPage.from_dict(p) for p in data.get("pages", [])],
             unreadable={str(k): str(v) for k, v in data.get("unreadable", {}).items()},
             updated_at=datetime.fromisoformat(data["updated_at"]),
+            config_hash=str(data.get("config_hash", "")),
+            # States written before versioning hold version-1 measurements.
+            analysis_version=int(data.get("analysis_version", 1)),
         )

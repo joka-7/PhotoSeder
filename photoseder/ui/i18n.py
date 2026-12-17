@@ -115,9 +115,17 @@ EN: dict[str, str] = {
         "A pause this long between two photos starts a new event. Events are used for the "
         "folders and for the album chapters."
     ),
-    "apply": "Apply",
-    "applied": "Settings applied. Your manual decisions were kept.",
-    "settings_foot": "Applying is instant: scores are recalculated from saved measurements.",
+    "rescored": (
+        "Settings applied: {n} photos re-scored from saved measurements (no image was "
+        "re-read). {out} now rejected, {back} back among the keepers. Your manual "
+        "decisions were kept."
+    ),
+    "scan_fast": (
+        "Quick re-check: no image had to be read again, so all {n} photos were "
+        "re-evaluated from saved measurements."
+    ),
+    "scan_reread": "The saved measurements were from an older version, so every image was read again.",
+    "settings_foot": "Changes apply instantly: scores are recalculated from saved measurements.",
     # ------------------------------------------------------------ tab names
     "tab_cull": "1 · Scan & cull",
     "tab_organize": "2 · Folders & names",
@@ -648,9 +656,16 @@ HE: dict[str, str] = {
         "הפסקה כזו בין שתי תמונות פותחת אירוע חדש. אירועים משמשים לתיקיות "
         "ולפרקים באלבום."
     ),
-    "apply": "החלה",
-    "applied": "ההגדרות הוחלו. ההחלטות הידניות שלכם נשמרו.",
-    "settings_foot": "ההחלה מיידית: הציונים מחושבים מחדש מתוך מדידות שנשמרו.",
+    "rescored": (
+        "ההגדרות הוחלו: {n} תמונות חושבו מחדש מתוך מדידות שנשמרו (בלי לקרוא שוב אף תמונה). "
+        "{out} נפסלו עכשיו, {back} חזרו לנבחרות. ההחלטות הידניות שלכם נשמרו."
+    ),
+    "scan_fast": (
+        "בדיקה מהירה: לא היה צורך לקרוא תמונות מחדש, אז כל {n} התמונות נבדקו שוב "
+        "מתוך מדידות שמורות."
+    ),
+    "scan_reread": "המדידות השמורות היו מגרסה ישנה, ולכן כל התמונות נקראו מחדש.",
+    "settings_foot": "שינויים מוחלים מיד: הציונים מחושבים מחדש מתוך מדידות שנשמרו.",
     # ------------------------------------------------------------ tab names
     "tab_cull": "1 · סריקה וניפוי",
     "tab_organize": "2 · תיקיות ושמות",
