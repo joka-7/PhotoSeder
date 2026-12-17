@@ -51,6 +51,13 @@ IMAGE_EXTENSIONS: frozenset[str] = frozenset(
 """Lower-case file suffixes treated as photos (HEIC needs ``pillow-heif``)."""
 
 JPEG_EXTENSIONS: frozenset[str] = frozenset({".jpg", ".jpeg"})
+#: Files that belong with photos but are not analyzed: videos (including the clip
+#: of a live photo), camera RAW files and ``.xmp`` sidecars.
+VIDEO_EXTENSIONS: frozenset[str] = frozenset({".mp4", ".mov", ".m4v", ".avi", ".mts", ".3gp"})
+RAW_EXTENSIONS: frozenset[str] = frozenset(
+    {".dng", ".cr2", ".cr3", ".nef", ".arw", ".raf", ".orf", ".rw2"}
+)
+COMPANION_EXTENSIONS: frozenset[str] = VIDEO_EXTENSIONS | RAW_EXTENSIONS | frozenset({".xmp"})
 """Suffixes that support lossless EXIF injection via ``piexif``."""
 
 
@@ -546,11 +553,17 @@ class OrganizeOptions:
             ``YYYY-MM-DD_HH-MM-SS.ext``, so the files sort and filter by date.
         keep_original_name: With ``rename_by_date``, append the old name:
             ``YYYY-MM-DD_HH-MM-SS_IMG_1234.ext``.
+        include_companions: Also move/copy videos, RAW files and ``.xmp``
+            sidecars that belong with the photos: files with the same name
+            stem as a photo follow it (and are renamed along with it); with
+            ``BY_EVENT`` and ``BY_DAY`` other videos and RAW files are placed by
+            their file timestamp. They are journaled, so undo returns them too.
     """
 
     max_per_folder: int | None = None
     rename_by_date: bool = False
     keep_original_name: bool = False
+    include_companions: bool = False
 
 
 @dataclass(slots=True)

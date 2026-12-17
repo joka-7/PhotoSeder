@@ -63,6 +63,7 @@ from photoseder.services.layout_planner import (  # noqa: E402
     MAX_PHOTOS_PER_PAGE,
     compatible_templates,
 )
+from photoseder.services.organizer import COMPANION_STRATEGIES  # noqa: E402
 from photoseder.services.problems import (  # noqa: E402
     Problem,
     detect_problems,
@@ -921,10 +922,17 @@ def organize_options(strategy: OrganizationStrategy) -> OrganizeOptions:
     """Draw the folder options and return what the user chose."""
     cull = strategy is OrganizationStrategy.CULL_REJECTED
     renaming = strategy is OrganizationStrategy.RENAME_BY_DATE
-    if cull:
+    if strategy not in COMPANION_STRATEGIES and not cull:
         return OrganizeOptions()
 
     st.markdown(f"**{t('options')}**")
+    companions = st.checkbox(
+        t("companions_on"),
+        key=f"organize_companions_{strategy.value}",
+        help=t("companions_help"),
+    )
+    if cull:
+        return OrganizeOptions(include_companions=companions)
     max_per_folder: int | None = None
     if not renaming and strategy is not OrganizationStrategy.BY_DAY:
         limit_cols = st.columns([3, 2])
@@ -944,7 +952,10 @@ def organize_options(strategy: OrganizationStrategy) -> OrganizeOptions:
         t("rename_keep"), key="organize_keep", help=t("rename_keep_help")
     )
     return OrganizeOptions(
-        max_per_folder=max_per_folder, rename_by_date=bool(rename), keep_original_name=keep_old
+        max_per_folder=max_per_folder,
+        rename_by_date=bool(rename),
+        keep_original_name=keep_old,
+        include_companions=companions,
     )
 
 

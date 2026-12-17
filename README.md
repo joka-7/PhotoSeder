@@ -155,6 +155,9 @@ Stars: ≥0.85 → 5, ≥0.70 → 4, ≥0.55 → 3, ≥0.40 → 2, otherwise 1 (
   `ImageDescription`), which Windows Explorer and many viewers read. Choose **Sidecar .xmp files**
   (or **Both**) in tab 2 to also write standard `.xmp` sidecars (`xmp:Rating`, `dc:subject`) that
   Lightroom, Bridge and digiKam read; they work for every format and leave the images untouched.
+- **Videos and RAW files** are moved only when **Include videos, RAW files and .xmp sidecars** is
+  ticked in tab 2: same-name files follow their photo (and its new name); with *by day* / *by
+  event*, other videos are filed by their timestamp (within 30 minutes of a keeper for events).
 - **EXIF tagging works for JPEG only**; other formats are skipped and counted.
 - **Tag before hard-linking.** Tagging replaces the file atomically, which gives it a new identity
   on disk; hard links created earlier keep pointing at the untagged version.

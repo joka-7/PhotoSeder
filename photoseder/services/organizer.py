@@ -35,7 +35,7 @@ import json
 import os
 import shutil
 from collections.abc import Sequence
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path, PurePosixPath, PureWindowsPath
 
 from photoseder.domain.enums import (
@@ -44,6 +44,7 @@ from photoseder.domain.enums import (
     RejectionCategory,
 )
 from photoseder.domain.models import (
+    COMPANION_EXTENSIONS,
     EventCluster,
     FileTransaction,
     OperationBatch,
@@ -57,6 +58,19 @@ REJECTED_QUALITY_DIR = "_Rejected_Quality"
 REJECTED_DUPLICATES_DIR = "_Rejected_Duplicates"
 BEST_OF_DIR = "Best_Of"
 BEST_OF_MIN_STARS = 4
+
+#: Strategies whose result is a folder per photo, where companions can follow.
+COMPANION_STRATEGIES = frozenset(
+    {
+        OrganizationStrategy.BY_DAY,
+        OrganizationStrategy.BY_EVENT,
+        OrganizationStrategy.BY_SCENE,
+        OrganizationStrategy.CULL_REJECTED,
+        OrganizationStrategy.RENAME_BY_DATE,
+    }
+)
+#: How far (in time) a video may be from a keeper and still be filed with it.
+COMPANION_TIME_TOLERANCE = timedelta(minutes=30)
 
 _JOURNAL_VERSION = 2  # 2: paths relative to the project folder
 _JOURNAL_FLUSH_EVERY = 25
@@ -129,6 +143,7 @@ class FolderOrganizer:
 
         ordered = sorted(photos, key=lambda p: (p.captured_at, p.rel_path))
         allowed = self._within_folder_limit(ordered, strategy, titles, options)
+        placed: list[tuple[PhotoItem, Path, Path]] = []  # photo, its folder, its final path
         for photo in ordered:
             if renaming:
                 folder: str | None = _parent_folder(photo)
@@ -140,10 +155,12 @@ class FolderOrganizer:
             target_dir = self._root / folder if folder else self._root
             rename = renaming or options.rename_by_date
             if source.parent == target_dir and not rename:
+                placed.append((photo, target_dir, source))
                 continue
 
             name = _dated_name(photo, options.keep_original_name) if rename else source.name
             destination = self._free_destination(target_dir / name, claimed, own=source)
+            placed.append((photo, target_dir, destination))
             if destination == source:
                 claimed.add(os.path.normcase(str(destination)))
                 continue
@@ -156,6 +173,105 @@ class FolderOrganizer:
                 FileTransaction(
                     photo_id=photo.photo_id,
                     source=str(source),
+                    destination=str(destination),
+                    mode=action,
+                    note=note,
+                )
+            )
+        if options.include_companions and strategy in COMPANION_STRATEGIES:
+            transactions.extend(
+                self._plan_companions(placed, ordered, strategy, mode, options, claimed)
+            )
+        return transactions
+
+    # ------------------------------------------------------------ companions
+
+    def _find_companions(self) -> list[Path]:
+        """Every video, RAW and ``.xmp`` file under the project (hidden names skipped)."""
+        found: list[Path] = []
+        for directory, subdirs, files in os.walk(self._root):
+            subdirs[:] = sorted(d for d in subdirs if not d.startswith("."))
+            for name in sorted(files):
+                if not name.startswith(".") and Path(name).suffix.lower() in COMPANION_EXTENSIONS:
+                    found.append(Path(directory) / name)
+        return found
+
+    def _plan_companions(
+        self,
+        placed: Sequence[tuple[PhotoItem, Path, Path]],
+        everything: Sequence[PhotoItem],
+        strategy: OrganizationStrategy,
+        mode: FileActionMode,
+        options: OrganizeOptions,
+        claimed: set[str],
+    ) -> list[FileTransaction]:
+        """Plan the moves of videos, RAW files and sidecars that belong with photos.
+
+        A companion is matched, in this order, by
+            1. *file name stem* - ``IMG_0001.dng``, ``IMG_0001.xmp`` or
+               ``IMG_0001.mov`` next to ``IMG_0001.jpg`` follow that photo, and
+               are renamed with it when files are renamed by date;
+            2. *file timestamp* (``BY_EVENT`` and ``BY_DAY`` only) - any other
+               video or RAW file goes to the folder of the keeper taken closest
+               in time (within :data:`COMPANION_TIME_TOLERANCE`), or to its
+               date folder for ``BY_DAY``.
+        """
+        rename = strategy is OrganizationStrategy.RENAME_BY_DATE or options.rename_by_date
+        stems: dict[tuple[Path, str], tuple[PhotoItem, Path, Path]] = {}
+        for entry in placed:
+            photo = entry[0]
+            source = photo.absolute_path(self._root)
+            stems.setdefault((source.parent, source.stem.lower()), entry)
+        every_photo_stem = {
+            (p.absolute_path(self._root).parent, p.absolute_path(self._root).stem.lower())
+            for p in everything
+        }
+        by_time = sorted((entry for entry in placed), key=lambda e: e[0].captured_at)
+
+        transactions: list[FileTransaction] = []
+        for companion in self._find_companions():
+            entry = stems.get((companion.parent, companion.stem.lower()))
+            target_dir: Path | None = None
+            new_name = companion.name
+            owner = ""
+            if entry is not None:
+                photo, target_dir, final = entry
+                owner = photo.name
+                if rename:
+                    new_name = final.stem + companion.suffix.lower()
+            elif (companion.parent, companion.stem.lower()) not in every_photo_stem and (
+                strategy in (OrganizationStrategy.BY_EVENT, OrganizationStrategy.BY_DAY)
+                and companion.suffix.lower() != ".xmp"
+            ):
+                moment = datetime.fromtimestamp(companion.stat().st_mtime)
+                if strategy is OrganizationStrategy.BY_DAY:
+                    target_dir = self._root / f"{moment:%Y-%m-%d}"
+                else:
+                    nearest = min(
+                        by_time,
+                        key=lambda e: abs(e[0].captured_at - moment),
+                        default=None,
+                    )
+                    if nearest and abs(nearest[0].captured_at - moment) <= COMPANION_TIME_TOLERANCE:
+                        target_dir, owner = nearest[1], nearest[0].name
+                if target_dir is not None and rename:
+                    new_name = f"{moment:%Y-%m-%d_%H-%M-%S}{companion.suffix.lower()}"
+            if target_dir is None:
+                continue
+            if companion.parent == target_dir and new_name == companion.name:
+                continue
+            destination = self._free_destination(target_dir / new_name, claimed, own=companion)
+            claimed.add(os.path.normcase(str(destination)))
+            if destination == companion:
+                continue
+            action, note = mode, "Companion" + (f" of {owner}" if owner else " (by timestamp)")
+            if action is FileActionMode.HARDLINK and not self._same_volume(companion, target_dir):
+                action = FileActionMode.COPY
+                note += "; different volume: copying instead"
+            transactions.append(
+                FileTransaction(
+                    photo_id="",  # not a photo: PhotoSeder keeps no state for it
+                    source=str(companion),
                     destination=str(destination),
                     mode=action,
                     note=note,

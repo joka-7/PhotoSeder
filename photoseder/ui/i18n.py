@@ -334,6 +334,13 @@ EN: dict[str, str] = {
         "Gives each moved or copied file a name like `2026-10-15_09-30-12.jpg`. "
         "If two photos share the same second, the second gets `_1`."
     ),
+    "companions_on": "Include videos, RAW files and .xmp sidecars",
+    "companions_help": (
+        "Files with the same name as a photo (like `IMG_0001.dng` or `IMG_0001.mov` next to "
+        "`IMG_0001.jpg`) go to the same folder as the photo, and are renamed with it. When "
+        "sorting by day or event, other videos and RAW files are filed by their date. "
+        "Undo brings them back too."
+    ),
     "rename_keep": "Keep the old name at the end",
     "rename_keep_help": "Makes `2026-10-15_09-30-12_IMG_1234.jpg` instead.",
     "preview_btn": "Preview (changes nothing)",
@@ -888,6 +895,12 @@ HE: dict[str, str] = {
     "rename_on_help": (
         "נותן לכל קובץ שמועבר או מועתק שם כמו `2026-10-15_09-30-12.jpg`. "
         "אם שתי תמונות צולמו באותה שנייה, השנייה מקבלת `_1`."
+    ),
+    "companions_on": "לכלול גם סרטונים, קובצי RAW וקובצי XMP",
+    "companions_help": (
+        "קבצים עם אותו שם כמו של תמונה (למשל `IMG_0001.dng` או `IMG_0001.mov` ליד "
+        "`IMG_0001.jpg`) עוברים לאותה תיקייה של התמונה, ומקבלים איתה שם חדש. במיון לפי יום או "
+        "אירוע, סרטונים וקובצי RAW אחרים מסודרים לפי התאריך שלהם. גם ביטול הפעולה מחזיר אותם."
     ),
     "rename_keep": "להשאיר את השם הישן בסוף",
     "rename_keep_help": "ייצור `2026-10-15_09-30-12_IMG_1234.jpg` במקום.",
