@@ -56,7 +56,7 @@ from photoseder.domain.models import (
     new_id,
 )
 from photoseder.services.analyzer import OpenCvImageAnalyzer
-from photoseder.services.deduplicator import BurstDeduplicator
+from photoseder.services.deduplicator import BURST_REJECTION_REASON, BurstDeduplicator
 from photoseder.services.exporter import HtmlAlbumExporter
 from photoseder.services.interfaces import (
     Analyzer,
@@ -431,6 +431,55 @@ class Pipeline:
             photo.rejection_reason = MANUAL_REJECTION_REASON
         self._sync_album()
         self.save()
+
+    def burst_winner(self, photo_id: str) -> PhotoItem | None:
+        """The photo kept from the burst ``photo_id`` belongs to, if it is another photo.
+
+        Returns:
+            The best kept photo of the same burst, or ``None`` when the photo is
+            in no burst or nothing else from the burst is kept.
+        """
+        photo = self._state.photos[photo_id]
+        if photo.burst_id is None:
+            return None
+        kept = [
+            other
+            for other in self._state.photos.values()
+            if other.burst_id == photo.burst_id and other.is_selected and other is not photo
+        ]
+        return max(kept, key=lambda p: p.metrics.overall_score, default=None)
+
+    def swap_burst_winner(self, photo_id: str) -> PhotoItem:
+        """Keep ``photo_id`` instead of the photo that won its burst.
+
+        Both decisions are manual, so later scans and setting changes leave them
+        alone.
+
+        Args:
+            photo_id: A rejected photo of a burst.
+
+        Returns:
+            The photo that was kept before and is rejected now.
+
+        Raises:
+            ValueError: The photo is kept already, is in no burst, or no other
+                photo of its burst is kept.
+        """
+        photo = self._state.photos[photo_id]
+        winner = self.burst_winner(photo_id)
+        if photo.is_selected or winner is None:
+            raise ValueError("There is no kept photo in this burst to swap with")
+        photo.is_selected = True
+        photo.selection_locked = True
+        photo.rejection_category = RejectionCategory.NONE
+        photo.rejection_reason = None
+        winner.is_selected = False
+        winner.selection_locked = True
+        winner.rejection_category = RejectionCategory.DUPLICATE
+        winner.rejection_reason = BURST_REJECTION_REASON
+        self._sync_album()
+        self.save()
+        return winner
 
     def set_scene(self, photo_id: str, scene: SceneType) -> None:
         """Override a photo's scene type."""

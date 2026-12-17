@@ -188,7 +188,7 @@ def reason_text(photo: PhotoItem) -> str:
     number = re.search(r"([0-9]+\.[0-9]+)", reason)
     value = number.group(1) if number else ""
     if reason.startswith("Burst duplicate"):
-        return t("reason_dup")
+        return t("reason_dup_chosen") if photo.selection_locked else t("reason_dup")
     if reason.startswith("Rejected manually"):
         return t("reason_manual")
     for prefix, key in (
@@ -630,6 +630,47 @@ def card_image_html(photo: PhotoItem, problems: list[Problem]) -> str | None:
     )
 
 
+def open_comparison(photo_id: str) -> None:
+    """Open the side-by-side window for a rejected burst photo."""
+    st.dialog(t("compare_title"), width="large")(render_comparison)(photo_id)
+
+
+def render_comparison(photo_id: str) -> None:
+    """Show the kept photo of a burst next to a rejected one, with a one-click swap."""
+    pipe = pipeline()
+    photo = pipe.state.photos.get(photo_id)
+    winner = pipe.burst_winner(photo_id) if photo is not None else None
+    if photo is None or winner is None or photo.is_selected:
+        st.info(t("compare_gone"))
+        return
+    st.caption(t("compare_help"))
+    left, right = st.columns(2)
+    config = pipe.state.config
+    sides = ((left, winner, t("compare_kept")), (right, photo, t("compare_other")))
+    for column, shown, title in sides:
+        with column:
+            st.markdown(f"**{title}**")
+            image = card_image_html(shown, detect_problems(shown, config))
+            if image is not None:
+                st.markdown(image, unsafe_allow_html=True)
+            metrics = shown.metrics
+            st.markdown(
+                f'<div class="ps-name">{ltr(html.escape(shown.name))}</div>'
+                f'<div class="ps-meta">{t("score", value=f"{metrics.overall_score:.2f}")}<br>'
+                f'{t("compare_sharp", value=f"{metrics.sharpness:.2f}")}<br>'
+                f'{t("compare_eyes", value=f"{metrics.eyes_open:.2f}")}<br>'
+                f"{ltr(f'{shown.width}x{shown.height}')}</div>",
+                unsafe_allow_html=True,
+            )
+    swap, close = st.columns(2)
+    if swap.button(t("compare_swap"), type="primary", width="stretch"):
+        pipe.swap_burst_winner(photo_id)
+        flash(t("compare_swapped"))
+        st.rerun()
+    if close.button(t("compare_close"), width="stretch"):
+        st.rerun()
+
+
 def render_photo_card(photo: PhotoItem) -> None:
     """One gallery card: thumbnail, facts and the curation controls."""
     with st.container(border=True):
@@ -665,6 +706,14 @@ def render_photo_card(photo: PhotoItem) -> None:
             type="secondary" if photo.is_selected else "primary",
             width="stretch",
         )
+
+        if (
+            not photo.is_selected
+            and photo.burst_id is not None
+            and pipeline().burst_winner(photo.photo_id) is not None
+            and st.button(t("compare_btn"), key=f"compare_{photo.photo_id}", width="stretch")
+        ):
+            open_comparison(photo.photo_id)
 
         scene_key, rating_key = lk(f"scene_{photo.photo_id}"), f"rating_{photo.photo_id}"
         st.session_state[scene_key] = photo.scene.value

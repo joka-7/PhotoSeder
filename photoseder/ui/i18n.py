@@ -245,6 +245,7 @@ EN: dict[str, str] = {
     "reason_blur": "Blurry (sharpness {v})",
     "reason_low": "Low overall quality (score {v})",
     "reason_dup": "Repeat: a better, similar photo was kept",
+    "reason_dup_chosen": "Repeat: you chose a similar photo instead",
     "reason_manual": "Rejected by you",
     "prob_blurry": "Blurry",
     "prob_overexposed": "Too bright",
@@ -341,6 +342,20 @@ EN: dict[str, str] = {
         "sorting by day or event, other videos and RAW files are filed by their date. "
         "Undo brings them back too."
     ),
+    "compare_btn": "Compare with the kept photo",
+    "compare_title": "Which one to keep?",
+    "compare_help": (
+        "These are shots from the same burst. The one on the left is kept now. "
+        "Pick the one you prefer."
+    ),
+    "compare_kept": "Kept now",
+    "compare_other": "Rejected",
+    "compare_sharp": "Sharpness {value}",
+    "compare_eyes": "Eyes open {value}",
+    "compare_swap": "Keep the right one instead",
+    "compare_close": "Leave as is",
+    "compare_swapped": "Swapped. Your choice is kept even if you change the settings.",
+    "compare_gone": "This photo is not part of a burst with a kept photo any more.",
     "rename_keep": "Keep the old name at the end",
     "rename_keep_help": "Makes `2026-10-15_09-30-12_IMG_1234.jpg` instead.",
     "preview_btn": "Preview (changes nothing)",
@@ -811,6 +826,7 @@ HE: dict[str, str] = {
     "reason_blur": "מטושטשת (חדות {v})",
     "reason_low": "איכות כללית נמוכה (ציון {v})",
     "reason_dup": "חוזרת: נשארה תמונה דומה טובה יותר",
+    "reason_dup_chosen": "חוזרת: בחרתם תמונה דומה אחרת במקומה",
     "reason_manual": "נפסלה על ידכם",
     "prob_blurry": "מטושטשת",
     "prob_overexposed": "בהירה מדי",
@@ -902,6 +918,19 @@ HE: dict[str, str] = {
         "`IMG_0001.jpg`) עוברים לאותה תיקייה של התמונה, ומקבלים איתה שם חדש. במיון לפי יום או "
         "אירוע, סרטונים וקובצי RAW אחרים מסודרים לפי התאריך שלהם. גם ביטול הפעולה מחזיר אותם."
     ),
+    "compare_btn": "השוואה לתמונה שנשארה",
+    "compare_title": "איזו להשאיר?",
+    "compare_help": (
+        "אלה צילומים מאותה רצף. התמונה מימין נשארה עכשיו. בחרו את זו שאתם מעדיפים."
+    ),
+    "compare_kept": "נשארה עכשיו",
+    "compare_other": "נפסלה",
+    "compare_sharp": "חדות {value}",
+    "compare_eyes": "עיניים פקוחות {value}",
+    "compare_swap": "להשאיר דווקא את זו",
+    "compare_close": "להשאיר כמו שזה",
+    "compare_swapped": "ההחלפה נעשתה. הבחירה שלכם נשמרת גם אם תשנו הגדרות.",
+    "compare_gone": "התמונה הזאת כבר לא חלק מרצף שיש בו תמונה שנשארה.",
     "rename_keep": "להשאיר את השם הישן בסוף",
     "rename_keep_help": "ייצור `2026-10-15_09-30-12_IMG_1234.jpg` במקום.",
     "preview_btn": "תצוגה מקדימה (לא משנה כלום)",
