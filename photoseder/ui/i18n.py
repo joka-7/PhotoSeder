@@ -367,6 +367,16 @@ EN: dict[str, str] = {
     "exif_written": "Written",
     "exif_skipped": "Skipped (not JPEG)",
     "exif_failed": "Failed",
+    "exif_sidecars": "Sidecar files",
+    "target_label": "Where to write",
+    "target_exif": "Inside the JPEG files",
+    "target_xmp": "Sidecar .xmp files",
+    "target_both": "Both",
+    "target_help": (
+        "Inside the JPEG files rewrites each file (JPEG only). Sidecar .xmp files are small "
+        "files saved next to the photos: they work for every format (HEIC, PNG, RAW), leave the "
+        "photos untouched and are read by Lightroom, Bridge and digiKam."
+    ),
     "failures": "Failures",
     # --------------------------------------------------------------- tab 3
     "album_intro": (
@@ -911,6 +921,16 @@ HE: dict[str, str] = {
     "exif_written": "נכתבו",
     "exif_skipped": "דולגו (לא JPEG)",
     "exif_failed": "נכשלו",
+    "exif_sidecars": "קובצי צד",
+    "target_label": "איפה לכתוב",
+    "target_exif": "בתוך קובצי ה-JPEG",
+    "target_xmp": "קובצי צד XMP",
+    "target_both": "שניהם",
+    "target_help": (
+        "בתוך קובצי ה-JPEG: כל קובץ נכתב מחדש (רק JPEG). קובצי צד XMP הם קבצים קטנים שנשמרים "
+        "ליד התמונות: הם עובדים לכל סוג (HEIC, PNG, RAW), לא נוגעים בתמונות עצמן, ו-Lightroom, "
+        "Bridge ו-digiKam קוראים אותם."
+    ),
     "failures": "כשלונות",
     # --------------------------------------------------------------- tab 3
     "album_intro": (

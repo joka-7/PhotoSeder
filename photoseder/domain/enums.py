@@ -118,3 +118,11 @@ class PageSize(StrEnum):
             PageSize.A4_LANDSCAPE: "A4 landscape (297 x 210 mm)",
             PageSize.SQUARE: "Square (210 x 210 mm)",
         }[self]
+
+
+class MetadataTarget(StrEnum):
+    """Where ratings and keywords are written."""
+
+    EXIF = "exif"  # inside the JPEG file (rewrites the file)
+    XMP = "xmp"  # ``.xmp`` sidecar files next to the images (any format, files untouched)
+    BOTH = "both"

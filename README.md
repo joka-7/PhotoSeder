@@ -152,8 +152,9 @@ Stars: ≥0.85 → 5, ≥0.70 → 4, ≥0.55 → 3, ≥0.40 → 2, otherwise 1 (
   correlates with open eyes but is unreliable with glasses, profiles and small faces. Haar face
   detection also produces occasional false positives.
 - **Ratings are written to EXIF only** (`Rating`, `RatingPercent`, `XPKeywords`,
-  `ImageDescription`), which Windows Explorer and many viewers read. Lightroom, Bridge and digiKam
-  read XMP ratings, which are not written.
+  `ImageDescription`), which Windows Explorer and many viewers read. Choose **Sidecar .xmp files**
+  (or **Both**) in tab 2 to also write standard `.xmp` sidecars (`xmp:Rating`, `dc:subject`) that
+  Lightroom, Bridge and digiKam read; they work for every format and leave the images untouched.
 - **EXIF tagging works for JPEG only**; other formats are skipped and counted.
 - **Tag before hard-linking.** Tagging replaces the file atomically, which gives it a new identity
   on disk; hard links created earlier keep pointing at the untagged version.

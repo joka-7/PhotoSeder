@@ -37,6 +37,7 @@ from pathlib import Path
 from photoseder.domain.enums import (
     FileActionMode,
     LayoutTemplate,
+    MetadataTarget,
     OrganizationStrategy,
     Orientation,
     RejectionCategory,
@@ -73,6 +74,7 @@ from photoseder.services.layout_planner import MAX_PHOTOS_PER_PAGE, SmartLayoutP
 from photoseder.services.metadata_writer import ExifMetadataWriter
 from photoseder.services.organizer import FolderOrganizer
 from photoseder.services.state_manager import JsonStateStore
+from photoseder.services.xmp_writer import XmpSidecarWriter
 
 DEFAULT_ALBUM_FILENAME = "PhotoSeder_Album.html"
 MANUAL_REJECTION_REASON = "Rejected manually"
@@ -130,11 +132,20 @@ class RescoreReport:
 
 @dataclass(slots=True)
 class MetadataReport:
-    """Outcome of writing EXIF metadata for the whole project."""
+    """Outcome of writing ratings and keywords for the whole project.
+
+    Attributes:
+        written: Files whose EXIF was rewritten.
+        skipped: Files EXIF cannot be written to (not JPEG).
+        failed: Files (or sidecars) that could not be written.
+        sidecars: ``.xmp`` sidecar files written or updated.
+        failures: ``rel_path -> reason`` for every failure.
+    """
 
     written: int = 0
     skipped: int = 0
     failed: int = 0
+    sidecars: int = 0
     failures: dict[str, str] = field(default_factory=dict)
 
 
@@ -166,6 +177,7 @@ class Pipeline:
         deduplicator: Deduplicator | None = None,
         organizer: Organizer | None = None,
         metadata_writer: MetadataWriter | None = None,
+        sidecar_writer: MetadataWriter | None = None,
         layout_planner: LayoutPlanner | None = None,
         exporter: Exporter | None = None,
         state_store: StateStore | None = None,
@@ -179,6 +191,7 @@ class Pipeline:
             deduplicator: Burst and event detector (default: dHash).
             organizer: File organizer (default: journaled folder organizer).
             metadata_writer: EXIF writer (default: piexif).
+            sidecar_writer: XMP sidecar writer (default: ``.xmp`` next to the image).
             layout_planner: Page layout engine.
             exporter: Album renderer (default: HTML / CSS Grid).
             state_store: State persistence (default: JSON in the folder).
@@ -195,6 +208,7 @@ class Pipeline:
         self._deduplicator: Deduplicator = deduplicator or BurstDeduplicator()
         self._organizer: Organizer = organizer or FolderOrganizer(root)
         self._metadata_writer: MetadataWriter = metadata_writer or ExifMetadataWriter()
+        self._sidecar_writer: MetadataWriter = sidecar_writer or XmpSidecarWriter()
         self._layout_planner: LayoutPlanner = layout_planner or SmartLayoutPlanner()
         self._exporter: Exporter = exporter or HtmlAlbumExporter()
         self._state_store: StateStore = state_store or JsonStateStore()
@@ -507,34 +521,50 @@ class Pipeline:
 
     # -------------------------------------------------------------- metadata
 
-    def write_metadata(self, progress: ProgressCallback | None = None) -> MetadataReport:
-        """Write ratings and keywords into every analyzed photo.
+    def write_metadata(
+        self,
+        progress: ProgressCallback | None = None,
+        target: MetadataTarget = MetadataTarget.EXIF,
+    ) -> MetadataReport:
+        """Write ratings and keywords for every analyzed photo.
 
-        The file fingerprint in the state is refreshed after each write so
-        the tagged file is not treated as modified by the next scan.
+        The file fingerprint in the state is refreshed after each EXIF write so
+        the tagged file is not treated as modified by the next scan. ``.xmp``
+        sidecars never touch the image, so its fingerprint (and any hard link
+        to it) stays as it was.
 
         Args:
             progress: Optional ``(done, total, rel_path)`` reporter.
+            target: EXIF inside JPEGs, XMP sidecar files, or both.
 
         Returns:
-            Counts of written, skipped (non-JPEG) and failed files.
+            Counts of written, skipped (non-JPEG), sidecar and failed files.
         """
         report = MetadataReport()
         titles = {c.cluster_id: c.title for c in self._state.clusters}
         photos = self._state.chronological()
         for done, photo in enumerate(photos, start=1):
             path = photo.absolute_path(self._root)
-            result = self._metadata_writer.write(path, photo, titles.get(photo.cluster_id or ""))
-            match result.status:
-                case MetadataStatus.WRITTEN:
-                    report.written += 1
-                    stat = path.stat()
-                    photo.size_bytes, photo.mtime_ns = stat.st_size, stat.st_mtime_ns
-                case MetadataStatus.SKIPPED:
-                    report.skipped += 1
-                case MetadataStatus.FAILED:
+            title = titles.get(photo.cluster_id or "")
+            if target in (MetadataTarget.EXIF, MetadataTarget.BOTH):
+                result = self._metadata_writer.write(path, photo, title)
+                match result.status:
+                    case MetadataStatus.WRITTEN:
+                        report.written += 1
+                        stat = path.stat()
+                        photo.size_bytes, photo.mtime_ns = stat.st_size, stat.st_mtime_ns
+                    case MetadataStatus.SKIPPED:
+                        report.skipped += 1
+                    case MetadataStatus.FAILED:
+                        report.failed += 1
+                        report.failures[photo.rel_path] = result.message
+            if target in (MetadataTarget.XMP, MetadataTarget.BOTH):
+                sidecar = self._sidecar_writer.write(path, photo, title)
+                if sidecar.status is MetadataStatus.WRITTEN:
+                    report.sidecars += 1
+                else:
                     report.failed += 1
-                    report.failures[photo.rel_path] = result.message
+                    report.failures[photo.rel_path] = sidecar.message
             if progress is not None:
                 progress(done, len(photos), photo.rel_path)
         self.save()

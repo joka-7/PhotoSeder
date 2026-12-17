@@ -39,6 +39,7 @@ if str(_REPO_ROOT) not in sys.path:  # Allows running without `pip install -e .`
 from photoseder.domain.enums import (  # noqa: E402
     FileActionMode,
     LayoutTemplate,
+    MetadataTarget,
     OrganizationStrategy,
     Orientation,
     PageSize,
@@ -1049,21 +1050,36 @@ def render_organize_tab(pipe: Pipeline) -> None:
     st.divider()
     st.subheader(t("exif_header"))
     st.caption(t("exif_text"))
+    targets = {
+        MetadataTarget.EXIF: t("target_exif"),
+        MetadataTarget.XMP: t("target_xmp"),
+        MetadataTarget.BOTH: t("target_both"),
+    }
+    target = st.radio(
+        t("target_label"),
+        list(targets),
+        format_func=targets.get,
+        key=lk("metadata_target"),
+        horizontal=True,
+        help=t("target_help"),
+    )
     if st.button(t("exif_btn"), type="primary"):
         bar = st.progress(0.0, text=t("exif_progress"))
         report = pipe.write_metadata(
             lambda done, total, name: bar.progress(
                 done / total, text=t("exif_item", done=done, total=total, name=name)
-            )
+            ),
+            target,
         )
         bar.empty()
         st.session_state["metadata_report"] = report
     report = st.session_state.get("metadata_report")
     if report is not None:
-        cols = st.columns(3)
+        cols = st.columns(4)
         cols[0].metric(t("exif_written"), report.written)
         cols[1].metric(t("exif_skipped"), report.skipped)
-        cols[2].metric(t("exif_failed"), report.failed)
+        cols[2].metric(t("exif_sidecars"), report.sidecars)
+        cols[3].metric(t("exif_failed"), report.failed)
         if report.failures:
             with st.expander(t("failures")):
                 for rel_path, reason in report.failures.items():
