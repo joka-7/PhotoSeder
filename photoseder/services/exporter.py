@@ -31,7 +31,9 @@ Privacy:
 
 from __future__ import annotations
 
+import math
 import os
+import re
 from collections.abc import Callable, Sequence
 from datetime import datetime
 from pathlib import Path
@@ -39,8 +41,9 @@ from urllib.parse import quote
 
 from jinja2 import Environment, select_autoescape
 
-from photoseder.domain.models import AlbumPage, PhotoItem
-from photoseder.services.interfaces import ExportOptions
+from photoseder.domain.enums import LayoutTemplate, PrintLevel
+from photoseder.domain.models import PRINT_DPI_GOOD, PRINT_DPI_MIN, AlbumPage, PhotoItem
+from photoseder.services.interfaces import ExportOptions, PrintQuality
 from photoseder.services.labels import event_label, format_date
 from photoseder.services.thumbnails import encode_jpeg, jpeg_data_uri, load_upright_rgb
 
@@ -48,6 +51,66 @@ type ImageSource = Callable[[PhotoItem], str]
 """Maps a photo to the value of its ``<img src>`` attribute."""
 
 _EMBED_JPEG_QUALITY = 90
+_PRINT_JPEG_QUALITY = 92
+_PAGE_PADDING_MM = 10.0
+_GRID_GAP_MM = 4.0
+_CHAPTER_HEIGHT_MM = 11.0
+_MM_PER_INCH = 25.4
+PORTABLE_HTML_NAME = "album.html"
+PORTABLE_IMAGE_DIR = "images"
+
+
+def cell_sizes_mm(
+    template: LayoutTemplate, page_w: float, page_h: float, has_chapter: bool
+) -> list[tuple[float, float]]:
+    """Physical ``(width, height)`` in millimetres of each cell of a page layout.
+
+    Mirrors the CSS Grid of the template: page padding, the chapter heading
+    and the gap between cells are taken into account.
+    """
+    width = page_w - 2 * _PAGE_PADDING_MM
+    height = page_h - 2 * _PAGE_PADDING_MM - (_CHAPTER_HEIGHT_MM if has_chapter else 0.0)
+    half_w, half_h = (width - _GRID_GAP_MM) / 2, (height - _GRID_GAP_MM) / 2
+    match template:
+        case LayoutTemplate.HERO_SINGLE:
+            return [(width, height)]
+        case LayoutTemplate.DUO_VERTICAL:
+            return [(half_w, height)] * 2
+        case LayoutTemplate.DUO_HORIZONTAL:
+            return [(width, half_h)] * 2
+        case LayoutTemplate.TRIO_FEATURE:
+            wide, narrow = (width - _GRID_GAP_MM) * 2 / 3, (width - _GRID_GAP_MM) / 3
+            return [(wide, height), (narrow, half_h), (narrow, half_h)]
+        case LayoutTemplate.QUAD_GRID:
+            return [(half_w, half_h)] * 4
+    return [(width, height)] * template.capacity
+
+
+def millimetres_per_pixel(photo: PhotoItem, cell: tuple[float, float], crop: bool) -> float:
+    """How many millimetres one source pixel covers once the photo fills its cell."""
+    ratios = (cell[0] / max(photo.width, 1), cell[1] / max(photo.height, 1))
+    return max(ratios) if crop else min(ratios)
+
+
+def effective_dpi(photo: PhotoItem, cell: tuple[float, float], crop: bool) -> int:
+    """Pixels per inch of the photo at the size of its cell on the printed page."""
+    return round(_MM_PER_INCH / millimetres_per_pixel(photo, cell, crop))
+
+
+def print_level(dpi: int) -> PrintLevel:
+    """Classify a resolution: 300+ excellent, 150+ good, otherwise low."""
+    if dpi >= PRINT_DPI_GOOD:
+        return PrintLevel.EXCELLENT
+    if dpi >= PRINT_DPI_MIN:
+        return PrintLevel.GOOD
+    return PrintLevel.LOW
+
+
+def _safe_stem(name: str) -> str:
+    """A file name stem that is safe in a URL and on every file system."""
+    stem = re.sub(r"[^\w.-]+", "_", Path(name).stem, flags=re.UNICODE).strip("._")
+    return stem[:60] or "photo"
+
 
 _TEMPLATE = """<!DOCTYPE html>
 <html lang="{{ lang }}">
@@ -86,6 +149,14 @@ _TEMPLATE = """<!DOCTYPE html>
   .cell { position: relative; min-width: 0; min-height: 0; overflow: hidden; }
   .cell img { position: absolute; inset: 0; width: 100%; height: 100%; display: block;
     object-fit: {{ 'cover' if crop_to_fill else 'contain' }}; object-position: center 35%; }
+  .caption { position: absolute; left: 0; right: 0; bottom: 0; padding: calc(1.2 * var(--u))
+    calc(2.4 * var(--u)); font-size: calc(2.4 * var(--u)); color: #fff;
+    background: linear-gradient(transparent, rgba(0, 0, 0, .55)); }
+  .badge { position: absolute; top: calc(1.5 * var(--u)); left: calc(1.5 * var(--u));
+    padding: calc(.6 * var(--u)) calc(1.8 * var(--u)); border-radius: calc(2 * var(--u));
+    font-size: calc(2.2 * var(--u)); font-weight: 600; color: #fff; background: #2f855a; }
+  .badge.good { background: #b7791f; }
+  .badge.low { background: #c53030; }
   .cell.empty { border: calc(.4 * var(--u)) dashed #c9ced6; }
   .folio { position: absolute; left: 0; right: 0; bottom: calc(3.2 * var(--u));
     text-align: center; font-size: calc(2.6 * var(--u)); color: var(--muted); }
@@ -99,6 +170,7 @@ _TEMPLATE = """<!DOCTYPE html>
     html, body { background: #fff; }
     .page { margin: 0; box-shadow: none; }
     .page:last-child { break-after: auto; page-break-after: auto; }
+    .badge { display: none; }
   }
 </style>
 </head>
@@ -116,7 +188,9 @@ _TEMPLATE = """<!DOCTYPE html>
   <div class="grid {{ page.template }}">
     {% for cell in page.cells %}
     {% if cell.src %}<div class="cell"><img src="{{ cell.src }}" alt="{{ cell.alt }}"
-      style="object-position: {{ cell.position }};"></div>
+      style="object-position: {{ cell.position }};">
+      {% if cell.caption %}<div class="caption" dir="auto">{{ cell.caption }}</div>{% endif %}
+      {% if cell.badge %}<div class="badge {{ cell.level }}">{{ cell.badge }}</div>{% endif %}</div>
     {% else %}<div class="cell empty"></div>{% endif %}
     {% endfor %}
   </div>
@@ -213,6 +287,101 @@ class HtmlAlbumExporter:
         output_path.write_text(document, encoding="utf-8")
         return output_path
 
+    def print_quality(
+        self,
+        pages: Sequence[AlbumPage],
+        photos_by_id: dict[str, PhotoItem],
+        options: ExportOptions,
+    ) -> list[PrintQuality]:
+        """Print resolution of every photo at the size it has on its page.
+
+        Args:
+            pages: Pages in print order.
+            photos_by_id: Lookup for the photos referenced by the pages.
+            options: Supplies the page format and crop mode.
+
+        Returns:
+            One entry per placed photo, in page order.
+        """
+        page_w, page_h = options.page_size.dimensions_mm
+        report: list[PrintQuality] = []
+        for number, page in enumerate(pages, start=1):
+            sizes = cell_sizes_mm(page.template, page_w, page_h, bool(page.chapter_title))
+            index = 0
+            for photo_id in page.photo_ids[: page.template.capacity]:
+                photo = photos_by_id.get(photo_id)
+                if photo is None:
+                    continue
+                dpi = effective_dpi(photo, sizes[index], options.crop_to_fill)
+                report.append(PrintQuality(number, photo_id, photo.name, dpi, print_level(dpi)))
+                index += 1
+        return report
+
+    def export_portable(
+        self,
+        pages: Sequence[AlbumPage],
+        photos_by_id: dict[str, PhotoItem],
+        root: Path,
+        options: ExportOptions,
+        folder: Path,
+    ) -> Path:
+        """Write a self-contained album folder: ``album.html`` plus ``images/``.
+
+        Each photo is resized to what its page needs at ``options.print_dpi``
+        (never enlarged) and saved as a print-ready JPEG; the HTML links them by
+        relative path, so the folder can be copied, zipped or mailed as it is.
+        The originals are not touched.
+
+        Args:
+            pages: Pages in print order.
+            photos_by_id: Lookup for the photos referenced by the pages.
+            root: Project folder the photos live in.
+            options: Title, format, print resolution and extras.
+            folder: Destination folder (created; old album files in it are replaced).
+
+        Returns:
+            Path of ``album.html`` inside ``folder``.
+        """
+        page_w, page_h = options.page_size.dimensions_mm
+        image_dir = folder / PORTABLE_IMAGE_DIR
+        image_dir.mkdir(parents=True, exist_ok=True)
+
+        # The largest size each photo needs over all places it appears.
+        needed: dict[str, float] = {}
+        for page in pages:
+            sizes = cell_sizes_mm(page.template, page_w, page_h, bool(page.chapter_title))
+            index = 0
+            for photo_id in page.photo_ids[: page.template.capacity]:
+                photo = photos_by_id.get(photo_id)
+                if photo is None:
+                    continue
+                per_pixel = millimetres_per_pixel(photo, sizes[index], options.crop_to_fill)
+                needed[photo_id] = min(needed.get(photo_id, math.inf), per_pixel)
+                index += 1
+
+        written: dict[str, str] = {}
+        target_mm_per_pixel = _MM_PER_INCH / max(options.print_dpi, 1)
+        for number, photo_id in enumerate(needed, start=1):
+            photo = photos_by_id[photo_id]
+            # Fewer pixels than the page needs at the target dpi: keep them all.
+            factor = min(1.0, needed[photo_id] / target_mm_per_pixel)
+            edge = max(16, math.ceil(photo.long_edge * factor))
+            try:
+                image = load_upright_rgb(photo.absolute_path(root), edge)
+            except (OSError, ValueError):
+                continue
+            filename = f"{number:03d}_{_safe_stem(photo.name)}.jpg"
+            (image_dir / filename).write_bytes(encode_jpeg(image, _PRINT_JPEG_QUALITY))
+            written[photo_id] = f"{PORTABLE_IMAGE_DIR}/{filename}"
+
+        def source(photo: PhotoItem) -> str:
+            return written.get(photo.photo_id, "")
+
+        document = self._render(pages, photos_by_id, options, source, standalone=True)
+        target = folder / PORTABLE_HTML_NAME
+        target.write_text(document, encoding="utf-8")
+        return target
+
     def _render(
         self,
         pages: Sequence[AlbumPage],
@@ -229,21 +398,41 @@ class HtmlAlbumExporter:
 
         for number, page in enumerate(pages, start=1):
             cells: list[dict[str, str]] = []
+            sizes = cell_sizes_mm(page.template, page_w, page_h, bool(page.chapter_title))
             for photo_id in page.photo_ids[: page.template.capacity]:
                 photo = photos_by_id.get(photo_id)
                 if photo is None:
                     continue
                 used.append(photo)
+                cell: dict[str, str] = {
+                    "src": image_source(photo),
+                    "alt": photo.name,
+                    # Keep people's heads in frame when the cell crops the photo.
+                    "position": f"{photo.focal_x:.1f}% {photo.focal_y:.1f}%",
+                    "caption": (
+                        f"{format_date(photo.captured_at, options.language)} · {photo.name}"
+                        if options.captions
+                        else ""
+                    ),
+                    "badge": "",
+                    "level": "",
+                }
+                if options.quality_badges:
+                    dpi = effective_dpi(photo, sizes[len(cells)], options.crop_to_fill)
+                    cell["badge"] = f"{dpi} dpi"
+                    cell["level"] = print_level(dpi).value
+                cells.append(cell)
+            while len(cells) < page.template.capacity:
                 cells.append(
                     {
-                        "src": image_source(photo),
-                        "alt": photo.name,
-                        # Keep people's heads in frame when the cell crops the photo.
-                        "position": f"{photo.focal_x:.1f}% {photo.focal_y:.1f}%",
+                        "src": "",
+                        "alt": "",
+                        "position": "50.0% 50.0%",
+                        "caption": "",
+                        "badge": "",
+                        "level": "",
                     }
                 )
-            while len(cells) < page.template.capacity:
-                cells.append({"src": "", "alt": "", "position": "50.0% 50.0%"})
             rendered_pages.append(
                 {
                     "template": page.template.value,

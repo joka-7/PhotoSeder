@@ -67,6 +67,7 @@ from photoseder.services.interfaces import (
     MetadataStatus,
     MetadataWriter,
     Organizer,
+    PrintQuality,
     ProgressCallback,
     StateStore,
 )
@@ -77,6 +78,7 @@ from photoseder.services.state_manager import JsonStateStore
 from photoseder.services.xmp_writer import XmpSidecarWriter
 
 DEFAULT_ALBUM_FILENAME = "PhotoSeder_Album.html"
+DEFAULT_PORTABLE_FOLDER = "PhotoSeder_Album_Portable"
 MANUAL_REJECTION_REASON = "Rejected manually"
 
 
@@ -926,6 +928,37 @@ class Pipeline:
             self._root,
             options or ExportOptions(),
             output_path or self._root / DEFAULT_ALBUM_FILENAME,
+        )
+
+    def export_portable(
+        self, options: ExportOptions | None = None, folder: Path | None = None
+    ) -> Path:
+        """Export the album as a self-contained folder (HTML + print-ready images).
+
+        Args:
+            options: Title, format, print resolution and extras.
+            folder: Destination; defaults to ``<project>/PhotoSeder_Album_Portable``.
+
+        Returns:
+            Path of the ``album.html`` inside the folder.
+
+        Raises:
+            ValueError: If the album has no pages.
+        """
+        if not self._state.pages:
+            raise ValueError("The album has no pages yet; generate it first")
+        return self._exporter.export_portable(
+            self._state.pages,
+            self._state.photos,
+            self._root,
+            options or ExportOptions(portable=True),
+            folder or self._root / DEFAULT_PORTABLE_FOLDER,
+        )
+
+    def print_quality_report(self, options: ExportOptions | None = None) -> list[PrintQuality]:
+        """Print resolution (dpi) of every photo at its size on the album pages."""
+        return self._exporter.print_quality(
+            self._state.pages, self._state.photos, options or ExportOptions()
         )
 
     # ------------------------------------------------------------- autopilot

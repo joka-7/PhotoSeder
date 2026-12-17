@@ -22,6 +22,7 @@ from photoseder.domain.enums import (
     LayoutTemplate,
     OrganizationStrategy,
     PageSize,
+    PrintLevel,
 )
 from photoseder.domain.models import (
     AlbumPage,
@@ -91,6 +92,14 @@ class ExportOptions:
         include_cover: Render a cover page before the first album page.
         language: ``"en"`` or ``"he"``; picks the language of dates, chapter
             headings and the cover subtitle.
+        portable: Export a self-contained folder (the HTML plus resized
+            print-ready images next to it, linked by relative path) that can be
+            copied or zipped anywhere.
+        print_dpi: Resolution the portable images are prepared for (300 for
+            photo prints, 150 for a lighter file); photos are never enlarged.
+        captions: Print the date and file name over the bottom edge of each photo.
+        quality_badges: Show the print resolution (dpi) on every photo on screen;
+            the badges are hidden when printing.
     """
 
     title: str = "PhotoSeder Album"
@@ -100,6 +109,29 @@ class ExportOptions:
     max_edge_px: int = 2400
     include_cover: bool = True
     language: str = "en"
+    portable: bool = False
+    print_dpi: int = 300
+    captions: bool = False
+    quality_badges: bool = False
+
+
+@dataclass(slots=True)
+class PrintQuality:
+    """Print resolution of one photo in the album.
+
+    Attributes:
+        page: 1-based page number (the cover is not counted).
+        photo_id: The photo.
+        name: File name.
+        dpi: Pixels per inch at the size the photo has on its page.
+        level: ``excellent`` (300+), ``good`` (150-300) or ``low`` (under 150).
+    """
+
+    page: int
+    photo_id: str
+    name: str
+    dpi: int
+    level: PrintLevel
 
 
 @runtime_checkable
@@ -226,6 +258,26 @@ class LayoutPlanner(Protocol):
 @runtime_checkable
 class Exporter(Protocol):
     """Renders album pages to a printable document."""
+
+    def export_portable(
+        self,
+        pages: Sequence[AlbumPage],
+        photos_by_id: dict[str, PhotoItem],
+        root: Path,
+        options: ExportOptions,
+        folder: Path,
+    ) -> Path:
+        """Write a self-contained album folder and return its HTML file."""
+        ...
+
+    def print_quality(
+        self,
+        pages: Sequence[AlbumPage],
+        photos_by_id: dict[str, PhotoItem],
+        options: ExportOptions,
+    ) -> list[PrintQuality]:
+        """Print resolution of every placed photo."""
+        ...
 
     def render(
         self,
