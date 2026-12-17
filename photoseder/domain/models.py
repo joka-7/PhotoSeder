@@ -673,6 +673,8 @@ class ProjectState:
         config_hash: :meth:`AnalysisConfig.fingerprint` of the config the stored
             scores and decisions were computed with (empty if never scored).
         analysis_version: :data:`ANALYSIS_VERSION` the measurements came from.
+        face_detector: Name of the face detector that measured the faces (empty
+            in states saved before this was recorded; those used ``Haar``).
     """
 
     root: Path
@@ -684,6 +686,7 @@ class ProjectState:
     updated_at: datetime = field(default_factory=datetime.now)
     config_hash: str = ""
     analysis_version: int = ANALYSIS_VERSION
+    face_detector: str = ""
 
     def photos_by_path(self) -> dict[str, PhotoItem]:
         """Index photos by their current relative path."""
@@ -709,6 +712,7 @@ class ProjectState:
             "unreadable": dict(self.unreadable),
             "config_hash": self.config_hash,
             "analysis_version": self.analysis_version,
+            "face_detector": self.face_detector,
         }
 
     @classmethod
@@ -733,4 +737,5 @@ class ProjectState:
             config_hash=str(data.get("config_hash", "")),
             # States written before versioning hold version-1 measurements.
             analysis_version=int(data.get("analysis_version", 1)),
+            face_detector=str(data.get("face_detector", "")),
         )

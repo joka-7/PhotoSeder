@@ -66,6 +66,7 @@ from photoseder.domain.models import (
     new_id,
 )
 from photoseder.services.deduplicator import compute_dhash
+from photoseder.services.face_detectors import default_face_detector
 from photoseder.services.interfaces import FaceDetector
 
 try:  # Optional HEIC/HEIF decoding; absent by default.
@@ -320,6 +321,8 @@ class HaarFaceDetector:
     thread lazily creates its own pair of classifiers.
     """
 
+    name = "Haar"
+
     def __init__(
         self,
         *,
@@ -421,7 +424,7 @@ class OpenCvImageAnalyzer:
             hasher: Perceptual hash function applied to the working image.
         """
         self._config = config or AnalysisConfig()
-        self._face_detector = face_detector or HaarFaceDetector()
+        self._face_detector = face_detector or default_face_detector()
         self._hasher = hasher
 
     def analyze(self, root: Path, rel_path: str) -> PhotoItem:
@@ -477,6 +480,11 @@ class OpenCvImageAnalyzer:
         photo.focal_x, photo.focal_y = focal_point(metrics.faces)
         self.rescore(photo, self._config)
         return photo
+
+    @property
+    def face_detector_name(self) -> str:
+        """Short name of the face detector in use (``YuNet``, ``Haar`` or ``none``)."""
+        return str(getattr(self._face_detector, "name", type(self._face_detector).__name__))
 
     def rescore(self, photo: PhotoItem, config: AnalysisConfig) -> None:
         """Recompute scores and automatic decisions from stored measurements.

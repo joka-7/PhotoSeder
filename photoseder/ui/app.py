@@ -67,7 +67,7 @@ from photoseder.services.problems import (  # noqa: E402
     detect_problems,
 )
 from photoseder.services.thumbnails import ThumbnailCache, jpeg_data_uri  # noqa: E402
-from photoseder.ui.i18n import DEFAULT_LANGUAGE, LANGUAGES, translate  # noqa: E402
+from photoseder.ui.i18n import DEFAULT_LANGUAGE, EN, LANGUAGES, translate  # noqa: E402
 from photoseder.ui.style import (  # noqa: E402
     BASE_CSS,
     hero_html,
@@ -480,6 +480,9 @@ def render_sidebar() -> None:
         t("eyes_min"), 0, 30, round(config.eyes_check_min_face * 100),
         help=t("eyes_min_help"), key=f"{key}_eyes_min",
     )
+    detector_key = f"detector_{pipe.face_detector_name}"
+    if detector_key in EN:
+        side.caption(t(detector_key))
     eyes_strict = side.checkbox(
         t("eyes_strict"), value=config.eyes_check_strict, help=t("eyes_strict_help"),
         key=f"{key}_eyes_strict",

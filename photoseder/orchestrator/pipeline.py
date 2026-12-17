@@ -242,13 +242,21 @@ class Pipeline:
         discovered = self._state_store.discover(self._root, self._organizer.linked_copies())
         diff = self._state_store.diff(state, discovered)
         report = ScanReport(cached=diff.unchanged, moved=len(diff.moved), removed=len(diff.removed))
-        if state.analysis_version != ANALYSIS_VERSION:
-            # Measurements taken by an older analyzer cannot be trusted: read
-            # every image again (manual decisions are carried over below).
+        detector = self.face_detector_name
+        previous_detector = state.face_detector or "Haar"  # older states used Haar
+        detector_changed = bool(state.photos) and detector != "unknown" and (
+            detector != previous_detector
+        )
+        if state.analysis_version != ANALYSIS_VERSION or detector_changed:
+            # Measurements taken by an older analyzer, or by another face
+            # detector, cannot be mixed with new ones: read every image again
+            # (manual decisions are carried over below).
             diff.modified = sorted({*diff.modified, *state.photos_by_path()} & set(discovered))
             report.cached = 0
             report.reanalyzed_all = True
             state.analysis_version = ANALYSIS_VERSION
+        if detector != "unknown":
+            state.face_detector = detector
 
         for photo_id in diff.removed:
             state.photos.pop(photo_id, None)
@@ -329,6 +337,11 @@ class Pipeline:
         self._sync_album()
         self.save()
         return len(photos)
+
+    @property
+    def face_detector_name(self) -> str:
+        """Which face detector measures the photos (``unknown`` for a custom analyzer)."""
+        return str(getattr(self._analyzer, "face_detector_name", "unknown"))
 
     @property
     def config_is_current(self) -> bool:

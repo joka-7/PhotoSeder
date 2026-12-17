@@ -124,7 +124,19 @@ EN: dict[str, str] = {
         "Quick re-check: no image had to be read again, so all {n} photos were "
         "re-evaluated from saved measurements."
     ),
-    "scan_reread": "The saved measurements were from an older version, so every image was read again.",
+    "scan_reread": (
+        "The saved measurements came from an older version or another face detector, "
+        "so every image was read again."
+    ),
+    "detector_YuNet": "Face detector: YuNet (accurate).",
+    "detector_Haar": (
+        "Face detector: Haar (basic). For better eye detection run "
+        "`python -m photoseder.services.face_models` once."
+    ),
+    "detector_none": (
+        "No face detector is available, so the eye check is off. Run "
+        "`python -m photoseder.services.face_models` once to enable it."
+    ),
     "settings_foot": "Changes apply instantly: scores are recalculated from saved measurements.",
     # ------------------------------------------------------------ tab names
     "tab_cull": "1 · Scan & cull",
@@ -664,7 +676,16 @@ HE: dict[str, str] = {
         "בדיקה מהירה: לא היה צורך לקרוא תמונות מחדש, אז כל {n} התמונות נבדקו שוב "
         "מתוך מדידות שמורות."
     ),
-    "scan_reread": "המדידות השמורות היו מגרסה ישנה, ולכן כל התמונות נקראו מחדש.",
+    "scan_reread": "המדידות השמורות הגיעו מגרסה ישנה או ממזהה פנים אחר, ולכן כל התמונות נקראו מחדש.",
+    "detector_YuNet": "זיהוי פנים: YuNet (מדויק).",
+    "detector_Haar": (
+        "זיהוי פנים: בסיסי. לזיהוי עיניים טוב יותר מריצים פעם אחת "
+        "`python -m photoseder.services.face_models`."
+    ),
+    "detector_none": (
+        "אין מזהה פנים זמין, ולכן בדיקת העיניים כבויה. מריצים פעם אחת "
+        "`python -m photoseder.services.face_models` כדי להפעיל אותה."
+    ),
     "settings_foot": "שינויים מוחלים מיד: הציונים מחושבים מחדש מתוך מדידות שנשמרו.",
     # ------------------------------------------------------------ tab names
     "tab_cull": "1 · סריקה וניפוי",

@@ -133,3 +133,19 @@ def test_state_without_version_fields_still_loads(library: Path) -> None:
     report = second.scan_and_analyze()
     # Assert
     assert not report.reanalyzed_all and not report.full_scan
+
+
+def test_a_different_face_detector_means_everything_is_measured_again(library: Path) -> None:
+    # Arrange: a folder measured with the basic detector...
+    first = Pipeline(library)
+    first.scan_and_analyze()
+    assert first.state.face_detector == first.face_detector_name
+
+    # Act: ...reopened on a machine that now has another detector
+    second = Pipeline(library)
+    second.state.face_detector = "SomethingElse"
+    report = second.scan_and_analyze()
+
+    # Assert
+    assert report.reanalyzed_all and report.analyzed == len(second.state.photos)
+    assert second.state.face_detector == second.face_detector_name
