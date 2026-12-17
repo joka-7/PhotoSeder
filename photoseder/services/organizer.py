@@ -30,12 +30,13 @@ Safety rules:
 
 from __future__ import annotations
 
+import dataclasses
 import json
 import os
 import shutil
 from collections.abc import Sequence
 from datetime import datetime
-from pathlib import Path
+from pathlib import Path, PurePosixPath, PureWindowsPath
 
 from photoseder.domain.enums import (
     FileActionMode,
@@ -57,7 +58,7 @@ REJECTED_DUPLICATES_DIR = "_Rejected_Duplicates"
 BEST_OF_DIR = "Best_Of"
 BEST_OF_MIN_STARS = 4
 
-_JOURNAL_VERSION = 1
+_JOURNAL_VERSION = 2  # 2: paths relative to the project folder
 _JOURNAL_FLUSH_EVERY = 25
 
 
@@ -439,6 +440,42 @@ class FolderOrganizer:
 
     # --------------------------------------------------------------- journal
 
+    def _relative_batch(self, batch: OperationBatch) -> OperationBatch:
+        """Copy of ``batch`` with every path relative to the project folder.
+
+        The journal lives in the project folder, so relative paths keep undo
+        working when the user moves or renames the folder that contains it.
+        """
+        root = self._root
+        return dataclasses.replace(
+            batch,
+            transactions=[
+                dataclasses.replace(
+                    t,
+                    source=_to_relative(t.source, root),
+                    destination=_to_relative(t.destination, root),
+                )
+                for t in batch.transactions
+            ],
+            created_dirs=[_to_relative(d, root) for d in batch.created_dirs],
+        )
+
+    def _absolute_batch(self, batch: OperationBatch) -> OperationBatch:
+        """Inverse of :meth:`_relative_batch`; also accepts legacy absolute journals."""
+        root = self._root
+        return dataclasses.replace(
+            batch,
+            transactions=[
+                dataclasses.replace(
+                    t,
+                    source=_to_absolute(t.source, root),
+                    destination=_to_absolute(t.destination, root),
+                )
+                for t in batch.transactions
+            ],
+            created_dirs=[_to_absolute(d, root) for d in batch.created_dirs],
+        )
+
     def linked_copies(self) -> set[str]:
         """Absolute paths of copies/hardlinks created by journaled batches.
 
@@ -456,7 +493,9 @@ class FolderOrganizer:
         """Load all journaled batches; a missing or corrupt file yields none."""
         try:
             raw = json.loads(self._journal_path.read_text(encoding="utf-8"))
-            return [OperationBatch.from_dict(b) for b in raw.get("batches", [])]
+            return [
+                self._absolute_batch(OperationBatch.from_dict(b)) for b in raw.get("batches", [])
+            ]
         except FileNotFoundError:
             return []
         except (OSError, ValueError, KeyError, TypeError, AttributeError):
@@ -469,11 +508,29 @@ class FolderOrganizer:
             return
         payload = {
             "version": _JOURNAL_VERSION,
-            "batches": [batch.to_dict() for batch in batches],
+            "batches": [self._relative_batch(batch).to_dict() for batch in batches],
         }
         temporary = self._journal_path.with_name(self._journal_path.name + ".tmp")
         temporary.write_text(json.dumps(payload, ensure_ascii=False, indent=1), encoding="utf-8")
         os.replace(temporary, self._journal_path)
+
+
+def _is_absolute(path: str) -> bool:
+    """Whether ``path`` is absolute in either POSIX or Windows notation."""
+    return PurePosixPath(path).is_absolute() or PureWindowsPath(path).is_absolute()
+
+
+def _to_relative(path: str, root: Path) -> str:
+    """Express ``path`` relative to ``root`` (POSIX separators) when it lies inside it."""
+    try:
+        return Path(path).relative_to(root).as_posix()
+    except ValueError:
+        return path  # outside the project: only an absolute path can name it
+
+
+def _to_absolute(path: str, root: Path) -> str:
+    """Resolve a journaled path; legacy absolute paths are used as they are."""
+    return path if _is_absolute(path) else str(root / path)
 
 
 def _parent_folder(photo: PhotoItem) -> str:

@@ -269,6 +269,21 @@ class QualityMetrics:
         )
 
 
+def focal_point(faces: list[FaceBox]) -> tuple[float, float]:
+    """Where the people are in a photo, as ``(x, y)`` percentages in ``0..100``.
+
+    The centre of every face, weighted by face size, so a big face counts more
+    than a small one. A photo without faces has no focal point of its own and
+    returns the middle, ``(50.0, 50.0)``.
+    """
+    total = sum(face.width * face.height for face in faces)
+    if not faces or total <= 0:
+        return 50.0, 50.0
+    x = sum((face.x + face.width / 2) * face.width * face.height for face in faces) / total
+    y = sum((face.y + face.height / 2) * face.width * face.height for face in faces) / total
+    return round(min(max(x, 0.0), 1.0) * 100, 1), round(min(max(y, 0.0), 1.0) * 100, 1)
+
+
 @dataclass(slots=True)
 class PhotoItem:
     """One analyzed photo and every decision made about it.
@@ -294,6 +309,8 @@ class PhotoItem:
         scene_locked: The user overrode the scene type.
         rating_locked: The user overrode the star rating.
         selection_locked: The user overrode keep/reject.
+        focal_x: Horizontal position of the faces, ``0..100`` (``50`` when none).
+        focal_y: Vertical position of the faces, ``0..100`` (``50`` when none).
     """
 
     photo_id: str
@@ -316,6 +333,8 @@ class PhotoItem:
     scene_locked: bool = False
     rating_locked: bool = False
     selection_locked: bool = False
+    focal_x: float = 50.0
+    focal_y: float = 50.0
 
     @property
     def fingerprint(self) -> Fingerprint:
@@ -400,11 +419,16 @@ class PhotoItem:
             "scene_locked": self.scene_locked,
             "rating_locked": self.rating_locked,
             "selection_locked": self.selection_locked,
+            "focal_x": self.focal_x,
+            "focal_y": self.focal_y,
         }
 
     @classmethod
     def from_dict(cls, data: JsonDict) -> PhotoItem:
         """Deserialize from :meth:`to_dict` output."""
+        metrics = QualityMetrics.from_dict(data["metrics"])
+        # Older states have no focal point; the stored faces still give it.
+        fallback_x, fallback_y = focal_point(metrics.faces)
         return cls(
             photo_id=str(data["photo_id"]),
             rel_path=str(data["rel_path"]),
@@ -414,7 +438,7 @@ class PhotoItem:
             width=int(data["width"]),
             height=int(data["height"]),
             orientation=Orientation(data["orientation"]),
-            metrics=QualityMetrics.from_dict(data["metrics"]),
+            metrics=metrics,
             dhash=int(data.get("dhash", "0"), 16),
             scene=SceneType(data.get("scene", SceneType.GENERAL.value)),
             star_rating=int(data.get("star_rating", 1)),
@@ -428,6 +452,8 @@ class PhotoItem:
             scene_locked=bool(data.get("scene_locked", False)),
             rating_locked=bool(data.get("rating_locked", False)),
             selection_locked=bool(data.get("selection_locked", False)),
+            focal_x=float(data.get("focal_x", fallback_x)),
+            focal_y=float(data.get("focal_y", fallback_y)),
         )
 
 

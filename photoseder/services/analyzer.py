@@ -62,6 +62,7 @@ from photoseder.domain.models import (
     FaceBox,
     PhotoItem,
     QualityMetrics,
+    focal_point,
     new_id,
 )
 from photoseder.services.deduplicator import compute_dhash
@@ -473,6 +474,7 @@ class OpenCvImageAnalyzer:
             metrics=metrics,
             dhash=self._hasher(gray),
         )
+        photo.focal_x, photo.focal_y = focal_point(metrics.faces)
         self.rescore(photo, self._config)
         return photo
 

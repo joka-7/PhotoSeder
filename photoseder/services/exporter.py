@@ -115,7 +115,8 @@ _TEMPLATE = """<!DOCTYPE html>
   {% if page.chapter_title %}<h2 class="chapter" dir="auto">{{ page.chapter_title }}</h2>{% endif %}
   <div class="grid {{ page.template }}">
     {% for cell in page.cells %}
-    {% if cell.src %}<div class="cell"><img src="{{ cell.src }}" alt="{{ cell.alt }}"></div>
+    {% if cell.src %}<div class="cell"><img src="{{ cell.src }}" alt="{{ cell.alt }}"
+      style="object-position: {{ cell.position }};"></div>
     {% else %}<div class="cell empty"></div>{% endif %}
     {% endfor %}
   </div>
@@ -233,9 +234,16 @@ class HtmlAlbumExporter:
                 if photo is None:
                     continue
                 used.append(photo)
-                cells.append({"src": image_source(photo), "alt": photo.name})
+                cells.append(
+                    {
+                        "src": image_source(photo),
+                        "alt": photo.name,
+                        # Keep people's heads in frame when the cell crops the photo.
+                        "position": f"{photo.focal_x:.1f}% {photo.focal_y:.1f}%",
+                    }
+                )
             while len(cells) < page.template.capacity:
-                cells.append({"src": "", "alt": ""})
+                cells.append({"src": "", "alt": "", "position": "50.0% 50.0%"})
             rendered_pages.append(
                 {
                     "template": page.template.value,

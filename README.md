@@ -157,8 +157,7 @@ Stars: ≥0.85 → 5, ≥0.70 → 4, ≥0.55 → 3, ≥0.40 → 2, otherwise 1 (
 - **EXIF tagging works for JPEG only**; other formats are skipped and counted.
 - **Tag before hard-linking.** Tagging replaces the file atomically, which gives it a new identity
   on disk; hard links created earlier keep pointing at the untagged version.
-- **The undo journal stores absolute paths.** Undo an organization before renaming or moving the
-  project folder itself.
-- **Events split at midnight**, as specified, so a party that runs past 00:00 becomes two chapters.
+- **Events are split by time gap only** (default 3 hours, adjustable), so a party that runs past
+  midnight stays one chapter; each is named by its start, e.g. `2026-06-05_Evening`.
 - The default thresholds were calibrated on a small set of sample images; expect to adjust
   *Blur sensitivity* for your camera.

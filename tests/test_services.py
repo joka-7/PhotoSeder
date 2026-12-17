@@ -214,7 +214,7 @@ def test_burst_keeps_best_and_respects_time_window() -> None:
     assert best.burst_id == worse.burst_id and late.burst_id is None
 
 
-def test_event_clustering_by_gap_and_date() -> None:
+def test_event_clustering_by_gap_only_midnight_is_not_a_boundary() -> None:
     photos = [
         photo("a", taken=datetime(2026, 10, 15, 9, 0)),
         photo("b", taken=datetime(2026, 10, 15, 9, 30)),
@@ -228,10 +228,10 @@ def test_event_clustering_by_gap_and_date() -> None:
         "2026-10-15_Morning",
         "2026-10-15_Afternoon",
         "2026-10-15_Night",
-        "2026-10-16_Night",
     ]
     assert clusters[0].photo_ids == ["a", "b"]
-    assert photos[4].cluster_id == "2026-10-16_Night"
+    assert clusters[2].photo_ids == ["d", "e"]  # 23:50 and 00:10 stay together
+    assert photos[4].cluster_id == "2026-10-15_Night"
 
 
 # ------------------------------------------------------------ metadata writer

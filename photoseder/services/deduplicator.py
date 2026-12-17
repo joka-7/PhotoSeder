@@ -19,10 +19,11 @@ Algorithms:
     eyes_open)``; the rest are rejected as duplicates.
 
     **Event clustering.** Walking the same chronological order, a new cluster
-    starts when the gap to the previous photo is at least ``event_gap_hours``
-    or the calendar date changes. Clusters are titled
-    ``YYYY-MM-DD_<Morning|Afternoon|Evening|Night>`` from their first photo,
-    with a numeric suffix when two clusters would share a title.
+    starts only when the gap to the previous photo is at least
+    ``event_gap_hours`` (default 3 h); midnight is *not* a boundary, so a late
+    evening that runs past 00:00 stays one chapter. Clusters are titled
+    ``YYYY-MM-DD_<Morning|Afternoon|Evening|Night>`` from their start
+    timestamp, with ``_2``, ``_3`` when two clusters would share a title.
 """
 
 from __future__ import annotations
@@ -216,11 +217,8 @@ class BurstDeduplicator:
         previous: PhotoItem | None = None
 
         for photo in _chronological(photos):
-            starts_new = (
-                previous is None
-                or photo.captured_at - previous.captured_at >= gap
-                or photo.captured_at.date() != previous.captured_at.date()
-            )
+            # Time gap only: a party that runs past midnight stays one event.
+            starts_new = previous is None or photo.captured_at - previous.captured_at >= gap
             if starts_new:
                 base = f"{photo.captured_at:%Y-%m-%d}_{day_part(photo.captured_at)}"
                 used_titles[base] = used_titles.get(base, 0) + 1
