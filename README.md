@@ -152,13 +152,16 @@ Stars: ≥0.85 → 5, ≥0.70 → 4, ≥0.55 → 3, ≥0.40 → 2, otherwise 1 (
   correlates with open eyes but is unreliable with glasses, profiles and small faces. Haar face
   detection also produces occasional false positives.
 - **Ratings are written to EXIF only** (`Rating`, `RatingPercent`, `XPKeywords`,
-  `ImageDescription`), which Windows Explorer and many viewers read. Lightroom, Bridge and digiKam
-  read XMP ratings, which are not written.
+  `ImageDescription`), which Windows Explorer and many viewers read. Choose **Sidecar .xmp files**
+  (or **Both**) in tab 2 to also write standard `.xmp` sidecars (`xmp:Rating`, `dc:subject`) that
+  Lightroom, Bridge and digiKam read; they work for every format and leave the images untouched.
+- **Videos and RAW files** are moved only when **Include videos, RAW files and .xmp sidecars** is
+  ticked in tab 2: same-name files follow their photo (and its new name); with *by day* / *by
+  event*, other videos are filed by their timestamp (within 30 minutes of a keeper for events).
 - **EXIF tagging works for JPEG only**; other formats are skipped and counted.
 - **Tag before hard-linking.** Tagging replaces the file atomically, which gives it a new identity
   on disk; hard links created earlier keep pointing at the untagged version.
-- **The undo journal stores absolute paths.** Undo an organization before renaming or moving the
-  project folder itself.
-- **Events split at midnight**, as specified, so a party that runs past 00:00 becomes two chapters.
+- **Events are split by time gap only** (default 3 hours, adjustable), so a party that runs past
+  midnight stays one chapter; each is named by its start, e.g. `2026-06-05_Evening`.
 - The default thresholds were calibrated on a small set of sample images; expect to adjust
   *Blur sensitivity* for your camera.

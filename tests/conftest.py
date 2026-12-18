@@ -12,6 +12,8 @@ import piexif
 import pytest
 from PIL import Image
 
+from photoseder.orchestrator.pipeline import Pipeline
+
 type PhotoFactory = Callable[..., Path]
 
 
@@ -94,3 +96,11 @@ def library(tmp_path: Path, make_photo: PhotoFactory) -> Path:
             taken=datetime(2026, 10, 16, 11, index * 4, 0),
         )
     return tmp_path / "תמונות"
+
+
+@pytest.fixture
+def pipeline(library: Path) -> Pipeline:
+    """A scanned pipeline over the sample library."""
+    pipe = Pipeline(library)
+    pipe.scan_and_analyze()
+    return pipe

@@ -118,3 +118,19 @@ class PageSize(StrEnum):
             PageSize.A4_LANDSCAPE: "A4 landscape (297 x 210 mm)",
             PageSize.SQUARE: "Square (210 x 210 mm)",
         }[self]
+
+
+class MetadataTarget(StrEnum):
+    """Where ratings and keywords are written."""
+
+    EXIF = "exif"  # inside the JPEG file (rewrites the file)
+    XMP = "xmp"  # ``.xmp`` sidecar files next to the images (any format, files untouched)
+    BOTH = "both"
+
+
+class PrintLevel(StrEnum):
+    """How sharp a photo prints at the size it has in the album."""
+
+    EXCELLENT = "excellent"  # 300 dpi or more
+    GOOD = "good"  # 150 to 300 dpi: fine for a photo book
+    LOW = "low"  # below 150 dpi: visibly soft when printed

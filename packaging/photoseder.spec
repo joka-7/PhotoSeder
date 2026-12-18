@@ -18,6 +18,15 @@ datas = [
     (str(ROOT / ".streamlit" / "config.toml"), ".streamlit"),
 ]
 binaries = []
+
+# The YuNet face model, when the build machine has it (see the workflow step
+# that fetches it); the program falls back to a simpler detector without it.
+sys.path.insert(0, str(ROOT))
+from photoseder.services.face_models import find_model  # noqa: E402
+
+_model = find_model()
+if _model is not None:
+    datas.append((str(_model), "models"))
 hiddenimports = collect_submodules("photoseder")
 
 for package in ("streamlit", "cv2", "piexif", "jinja2", "altair", "pydeck"):

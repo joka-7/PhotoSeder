@@ -115,9 +115,29 @@ EN: dict[str, str] = {
         "A pause this long between two photos starts a new event. Events are used for the "
         "folders and for the album chapters."
     ),
-    "apply": "Apply",
-    "applied": "Settings applied. Your manual decisions were kept.",
-    "settings_foot": "Applying is instant: scores are recalculated from saved measurements.",
+    "rescored": (
+        "Settings applied: {n} photos re-scored from saved measurements (no image was "
+        "re-read). {out} now rejected, {back} back among the keepers. Your manual "
+        "decisions were kept."
+    ),
+    "scan_fast": (
+        "Quick re-check: no image had to be read again, so all {n} photos were "
+        "re-evaluated from saved measurements."
+    ),
+    "scan_reread": (
+        "The saved measurements came from an older version or another face detector, "
+        "so every image was read again."
+    ),
+    "detector_YuNet": "Face detector: YuNet (accurate).",
+    "detector_Haar": (
+        "Face detector: Haar (basic). For better eye detection run "
+        "`python -m photoseder.services.face_models` once."
+    ),
+    "detector_none": (
+        "No face detector is available, so the eye check is off. Run "
+        "`python -m photoseder.services.face_models` once to enable it."
+    ),
+    "settings_foot": "Changes apply instantly: scores are recalculated from saved measurements.",
     # ------------------------------------------------------------ tab names
     "tab_cull": "1 · Scan & cull",
     "tab_organize": "2 · Folders & names",
@@ -225,6 +245,7 @@ EN: dict[str, str] = {
     "reason_blur": "Blurry (sharpness {v})",
     "reason_low": "Low overall quality (score {v})",
     "reason_dup": "Repeat: a better, similar photo was kept",
+    "reason_dup_chosen": "Repeat: you chose a similar photo instead",
     "reason_manual": "Rejected by you",
     "prob_blurry": "Blurry",
     "prob_overexposed": "Too bright",
@@ -314,6 +335,27 @@ EN: dict[str, str] = {
         "Gives each moved or copied file a name like `2026-10-15_09-30-12.jpg`. "
         "If two photos share the same second, the second gets `_1`."
     ),
+    "companions_on": "Include videos, RAW files and .xmp sidecars",
+    "companions_help": (
+        "Files with the same name as a photo (like `IMG_0001.dng` or `IMG_0001.mov` next to "
+        "`IMG_0001.jpg`) go to the same folder as the photo, and are renamed with it. When "
+        "sorting by day or event, other videos and RAW files are filed by their date. "
+        "Undo brings them back too."
+    ),
+    "compare_btn": "Compare with the kept photo",
+    "compare_title": "Which one to keep?",
+    "compare_help": (
+        "These are shots from the same burst. The one on the left is kept now. "
+        "Pick the one you prefer."
+    ),
+    "compare_kept": "Kept now",
+    "compare_other": "Rejected",
+    "compare_sharp": "Sharpness {value}",
+    "compare_eyes": "Eyes open {value}",
+    "compare_swap": "Keep the right one instead",
+    "compare_close": "Leave as is",
+    "compare_swapped": "Swapped. Your choice is kept even if you change the settings.",
+    "compare_gone": "This photo is not part of a burst with a kept photo any more.",
     "rename_keep": "Keep the old name at the end",
     "rename_keep_help": "Makes `2026-10-15_09-30-12_IMG_1234.jpg` instead.",
     "preview_btn": "Preview (changes nothing)",
@@ -347,6 +389,16 @@ EN: dict[str, str] = {
     "exif_written": "Written",
     "exif_skipped": "Skipped (not JPEG)",
     "exif_failed": "Failed",
+    "exif_sidecars": "Sidecar files",
+    "target_label": "Where to write",
+    "target_exif": "Inside the JPEG files",
+    "target_xmp": "Sidecar .xmp files",
+    "target_both": "Both",
+    "target_help": (
+        "Inside the JPEG files rewrites each file (JPEG only). Sidecar .xmp files are small "
+        "files saved next to the photos: they work for every format (HEIC, PNG, RAW), leave the "
+        "photos untouched and are read by Lightroom, Bridge and digiKam."
+    ),
     "failures": "Failures",
     # --------------------------------------------------------------- tab 3
     "album_intro": (
@@ -432,6 +484,19 @@ EN: dict[str, str] = {
         "Set margins to None and turn on Background graphics."
     ),
     "download_copy": "Download a copy",
+    "print_dpi": "Print resolution (dpi)",
+    "print_dpi_help": "300 for sharp prints, 150 for a smaller folder.",
+    "captions": "Captions under photos",
+    "badges": "Quality badges",
+    "badges_help": "Mark photos whose resolution is too low to print well.",
+    "quality_excellent": "Excellent (300+ dpi)",
+    "quality_good": "Good (150-300 dpi)",
+    "quality_low": "Low (under 150 dpi)",
+    "quality_low_list": "{n} photos may print soft",
+    "quality_row": "Page {page}: {name} - {dpi} dpi",
+    "export_portable_btn": "Export portable folder",
+    "export_portable_help": "A folder with album.html and an images folder; copy it anywhere.",
+    "portable_saved": "The portable album folder was saved to `{path}`.",
     "err_only_keepers": "Only kept photos can be placed in the album.",
     "err_page_full": "A page holds at most {n} photos.",
     "err_template_small": "That layout holds fewer photos than the page has.",
@@ -648,9 +713,25 @@ HE: dict[str, str] = {
         "הפסקה כזו בין שתי תמונות פותחת אירוע חדש. אירועים משמשים לתיקיות "
         "ולפרקים באלבום."
     ),
-    "apply": "החלה",
-    "applied": "ההגדרות הוחלו. ההחלטות הידניות שלכם נשמרו.",
-    "settings_foot": "ההחלה מיידית: הציונים מחושבים מחדש מתוך מדידות שנשמרו.",
+    "rescored": (
+        "ההגדרות הוחלו: {n} תמונות חושבו מחדש מתוך מדידות שנשמרו (בלי לקרוא שוב אף תמונה). "
+        "{out} נפסלו עכשיו, {back} חזרו לנבחרות. ההחלטות הידניות שלכם נשמרו."
+    ),
+    "scan_fast": (
+        "בדיקה מהירה: לא היה צורך לקרוא תמונות מחדש, אז כל {n} התמונות נבדקו שוב "
+        "מתוך מדידות שמורות."
+    ),
+    "scan_reread": "המדידות השמורות הגיעו מגרסה ישנה או ממזהה פנים אחר, ולכן כל התמונות נקראו מחדש.",
+    "detector_YuNet": "זיהוי פנים: YuNet (מדויק).",
+    "detector_Haar": (
+        "זיהוי פנים: בסיסי. לזיהוי עיניים טוב יותר מריצים פעם אחת "
+        "`python -m photoseder.services.face_models`."
+    ),
+    "detector_none": (
+        "אין מזהה פנים זמין, ולכן בדיקת העיניים כבויה. מריצים פעם אחת "
+        "`python -m photoseder.services.face_models` כדי להפעיל אותה."
+    ),
+    "settings_foot": "שינויים מוחלים מיד: הציונים מחושבים מחדש מתוך מדידות שנשמרו.",
     # ------------------------------------------------------------ tab names
     "tab_cull": "1 · סריקה וניפוי",
     "tab_organize": "2 · תיקיות ושמות",
@@ -758,6 +839,7 @@ HE: dict[str, str] = {
     "reason_blur": "מטושטשת (חדות {v})",
     "reason_low": "איכות כללית נמוכה (ציון {v})",
     "reason_dup": "חוזרת: נשארה תמונה דומה טובה יותר",
+    "reason_dup_chosen": "חוזרת: בחרתם תמונה דומה אחרת במקומה",
     "reason_manual": "נפסלה על ידכם",
     "prob_blurry": "מטושטשת",
     "prob_overexposed": "בהירה מדי",
@@ -843,6 +925,25 @@ HE: dict[str, str] = {
         "נותן לכל קובץ שמועבר או מועתק שם כמו `2026-10-15_09-30-12.jpg`. "
         "אם שתי תמונות צולמו באותה שנייה, השנייה מקבלת `_1`."
     ),
+    "companions_on": "לכלול גם סרטונים, קובצי RAW וקובצי XMP",
+    "companions_help": (
+        "קבצים עם אותו שם כמו של תמונה (למשל `IMG_0001.dng` או `IMG_0001.mov` ליד "
+        "`IMG_0001.jpg`) עוברים לאותה תיקייה של התמונה, ומקבלים איתה שם חדש. במיון לפי יום או "
+        "אירוע, סרטונים וקובצי RAW אחרים מסודרים לפי התאריך שלהם. גם ביטול הפעולה מחזיר אותם."
+    ),
+    "compare_btn": "השוואה לתמונה שנשארה",
+    "compare_title": "איזו להשאיר?",
+    "compare_help": (
+        "אלה צילומים מאותה רצף. התמונה מימין נשארה עכשיו. בחרו את זו שאתם מעדיפים."
+    ),
+    "compare_kept": "נשארה עכשיו",
+    "compare_other": "נפסלה",
+    "compare_sharp": "חדות {value}",
+    "compare_eyes": "עיניים פקוחות {value}",
+    "compare_swap": "להשאיר דווקא את זו",
+    "compare_close": "להשאיר כמו שזה",
+    "compare_swapped": "ההחלפה נעשתה. הבחירה שלכם נשמרת גם אם תשנו הגדרות.",
+    "compare_gone": "התמונה הזאת כבר לא חלק מרצף שיש בו תמונה שנשארה.",
     "rename_keep": "להשאיר את השם הישן בסוף",
     "rename_keep_help": "ייצור `2026-10-15_09-30-12_IMG_1234.jpg` במקום.",
     "preview_btn": "תצוגה מקדימה (לא משנה כלום)",
@@ -875,6 +976,16 @@ HE: dict[str, str] = {
     "exif_written": "נכתבו",
     "exif_skipped": "דולגו (לא JPEG)",
     "exif_failed": "נכשלו",
+    "exif_sidecars": "קובצי צד",
+    "target_label": "איפה לכתוב",
+    "target_exif": "בתוך קובצי ה-JPEG",
+    "target_xmp": "קובצי צד XMP",
+    "target_both": "שניהם",
+    "target_help": (
+        "בתוך קובצי ה-JPEG: כל קובץ נכתב מחדש (רק JPEG). קובצי צד XMP הם קבצים קטנים שנשמרים "
+        "ליד התמונות: הם עובדים לכל סוג (HEIC, PNG, RAW), לא נוגעים בתמונות עצמן, ו-Lightroom, "
+        "Bridge ו-digiKam קוראים אותם."
+    ),
     "failures": "כשלונות",
     # --------------------------------------------------------------- tab 3
     "album_intro": (
@@ -959,6 +1070,19 @@ HE: dict[str, str] = {
         "הגדירו שוליים 'ללא' והפעילו 'גרפיקת רקע'."
     ),
     "download_copy": "הורדת עותק",
+    "print_dpi": "רזולוציית הדפסה (dpi)",
+    "print_dpi_help": "300 להדפסה חדה, 150 לתיקייה קטנה יותר.",
+    "captions": "כיתובים מתחת לתמונות",
+    "badges": "סימוני איכות",
+    "badges_help": "מסמן תמונות שהרזולוציה שלהן נמוכה מדי להדפסה טובה.",
+    "quality_excellent": "מצוין (300+ dpi)",
+    "quality_good": "טוב (150-300 dpi)",
+    "quality_low": "נמוך (מתחת ל-150 dpi)",
+    "quality_low_list": "{n} תמונות עלולות לצאת מטושטשות",
+    "quality_row": "עמוד {page}: {name} - {dpi} dpi",
+    "export_portable_btn": "ייצוא תיקייה ניידת",
+    "export_portable_help": "תיקייה עם קובץ האלבום ותיקיית תמונות; אפשר להעתיק לכל מקום.",
+    "portable_saved": "תיקיית האלבום הנייד נשמרה ב־`{path}`.",
     "err_only_keepers": "אפשר לשים באלבום רק תמונות שנבחרו.",
     "err_page_full": "בעמוד יש מקום לכל היותר ל־{n} תמונות.",
     "err_template_small": "בפריסה הזאת יש מקום לפחות תמונות ממה שיש בעמוד.",

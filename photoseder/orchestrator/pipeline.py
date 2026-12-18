@@ -37,12 +37,14 @@ from pathlib import Path
 from photoseder.domain.enums import (
     FileActionMode,
     LayoutTemplate,
+    MetadataTarget,
     OrganizationStrategy,
     Orientation,
     RejectionCategory,
     SceneType,
 )
 from photoseder.domain.models import (
+    ANALYSIS_VERSION,
     AlbumPage,
     AnalysisConfig,
     EventCluster,
@@ -54,7 +56,7 @@ from photoseder.domain.models import (
     new_id,
 )
 from photoseder.services.analyzer import OpenCvImageAnalyzer
-from photoseder.services.deduplicator import BurstDeduplicator
+from photoseder.services.deduplicator import BURST_REJECTION_REASON, BurstDeduplicator
 from photoseder.services.exporter import HtmlAlbumExporter
 from photoseder.services.interfaces import (
     Analyzer,
@@ -65,6 +67,7 @@ from photoseder.services.interfaces import (
     MetadataStatus,
     MetadataWriter,
     Organizer,
+    PrintQuality,
     ProgressCallback,
     StateStore,
 )
@@ -72,8 +75,10 @@ from photoseder.services.layout_planner import MAX_PHOTOS_PER_PAGE, SmartLayoutP
 from photoseder.services.metadata_writer import ExifMetadataWriter
 from photoseder.services.organizer import FolderOrganizer
 from photoseder.services.state_manager import JsonStateStore
+from photoseder.services.xmp_writer import XmpSidecarWriter
 
 DEFAULT_ALBUM_FILENAME = "PhotoSeder_Album.html"
+DEFAULT_PORTABLE_FOLDER = "PhotoSeder_Album_Portable"
 MANUAL_REJECTION_REASON = "Rejected manually"
 
 
@@ -87,6 +92,12 @@ class ScanReport:
         moved: Files re-linked after being moved outside PhotoSeder.
         removed: Cached photos whose file disappeared.
         errors: ``rel_path -> reason`` for files that could not be decoded.
+        rescored: Photos whose scores and decisions were recomputed from the
+            cached measurements (no pixels read).
+        reanalyzed_all: The cached measurements were from an older analyzer
+            version, so every image was read again.
+        config_changed: The thresholds differed from the ones the saved
+            decisions were computed with, so they were re-evaluated.
     """
 
     analyzed: int = 0
@@ -94,15 +105,49 @@ class ScanReport:
     moved: int = 0
     removed: int = 0
     errors: dict[str, str] = field(default_factory=dict)
+    rescored: int = 0
+    reanalyzed_all: bool = False
+    config_changed: bool = False
+
+    @property
+    def full_scan(self) -> bool:
+        """Whether images were read at all (False: a fast re-score from cache)."""
+        return self.analyzed > 0
+
+
+@dataclass(slots=True)
+class RescoreReport:
+    """Outcome of applying new thresholds.
+
+    Attributes:
+        changed: The thresholds really differed (False: nothing was touched).
+        rescored: Photos recomputed from their cached measurements.
+        newly_rejected: Photos that were kept before and rejected now.
+        newly_kept: Photos that were rejected before and kept now.
+    """
+
+    changed: bool = False
+    rescored: int = 0
+    newly_rejected: int = 0
+    newly_kept: int = 0
 
 
 @dataclass(slots=True)
 class MetadataReport:
-    """Outcome of writing EXIF metadata for the whole project."""
+    """Outcome of writing ratings and keywords for the whole project.
+
+    Attributes:
+        written: Files whose EXIF was rewritten.
+        skipped: Files EXIF cannot be written to (not JPEG).
+        failed: Files (or sidecars) that could not be written.
+        sidecars: ``.xmp`` sidecar files written or updated.
+        failures: ``rel_path -> reason`` for every failure.
+    """
 
     written: int = 0
     skipped: int = 0
     failed: int = 0
+    sidecars: int = 0
     failures: dict[str, str] = field(default_factory=dict)
 
 
@@ -134,6 +179,7 @@ class Pipeline:
         deduplicator: Deduplicator | None = None,
         organizer: Organizer | None = None,
         metadata_writer: MetadataWriter | None = None,
+        sidecar_writer: MetadataWriter | None = None,
         layout_planner: LayoutPlanner | None = None,
         exporter: Exporter | None = None,
         state_store: StateStore | None = None,
@@ -147,6 +193,7 @@ class Pipeline:
             deduplicator: Burst and event detector (default: dHash).
             organizer: File organizer (default: journaled folder organizer).
             metadata_writer: EXIF writer (default: piexif).
+            sidecar_writer: XMP sidecar writer (default: ``.xmp`` next to the image).
             layout_planner: Page layout engine.
             exporter: Album renderer (default: HTML / CSS Grid).
             state_store: State persistence (default: JSON in the folder).
@@ -163,6 +210,7 @@ class Pipeline:
         self._deduplicator: Deduplicator = deduplicator or BurstDeduplicator()
         self._organizer: Organizer = organizer or FolderOrganizer(root)
         self._metadata_writer: MetadataWriter = metadata_writer or ExifMetadataWriter()
+        self._sidecar_writer: MetadataWriter = sidecar_writer or XmpSidecarWriter()
         self._layout_planner: LayoutPlanner = layout_planner or SmartLayoutPlanner()
         self._exporter: Exporter = exporter or HtmlAlbumExporter()
         self._state_store: StateStore = state_store or JsonStateStore()
@@ -210,6 +258,21 @@ class Pipeline:
         discovered = self._state_store.discover(self._root, self._organizer.linked_copies())
         diff = self._state_store.diff(state, discovered)
         report = ScanReport(cached=diff.unchanged, moved=len(diff.moved), removed=len(diff.removed))
+        detector = self.face_detector_name
+        previous_detector = state.face_detector or "Haar"  # older states used Haar
+        detector_changed = bool(state.photos) and detector != "unknown" and (
+            detector != previous_detector
+        )
+        if state.analysis_version != ANALYSIS_VERSION or detector_changed:
+            # Measurements taken by an older analyzer, or by another face
+            # detector, cannot be mixed with new ones: read every image again
+            # (manual decisions are carried over below).
+            diff.modified = sorted({*diff.modified, *state.photos_by_path()} & set(discovered))
+            report.cached = 0
+            report.reanalyzed_all = True
+            state.analysis_version = ANALYSIS_VERSION
+        if detector != "unknown":
+            state.face_detector = detector
 
         for photo_id in diff.removed:
             state.photos.pop(photo_id, None)
@@ -249,7 +312,10 @@ class Pipeline:
                         progress(done, total, rel_path)
 
         state.unreadable.update(report.errors)
-        self.curate()
+        report.config_changed = bool(state.config_hash) and (
+            state.config_hash != state.config.fingerprint()
+        )
+        report.rescored = self.curate()
         return report
 
     @staticmethod
@@ -266,12 +332,16 @@ class Pipeline:
             photo.rejection_category = previous.rejection_category
             photo.rejection_reason = previous.rejection_reason
 
-    def curate(self) -> None:
+    def curate(self) -> int:
         """Re-apply all automatic decisions and save.
 
         Order matters: scores first (resets automatic rejections), then burst
         culling (needs fresh scores), then event clustering, then the album
-        is reconciled with the new keeper set.
+        is reconciled with the new keeper set. Only cached measurements are
+        used; manual decisions are left alone (see ``Analyzer.rescore``).
+
+        Returns:
+            Number of photos that were re-evaluated.
         """
         state = self._state
         photos = list(state.photos.values())
@@ -279,13 +349,48 @@ class Pipeline:
             self._analyzer.rescore(photo, state.config)
         self._deduplicator.mark_bursts(photos, state.config)
         state.clusters = self._deduplicator.cluster_events(photos, state.config)
+        state.config_hash = state.config.fingerprint()
         self._sync_album()
         self.save()
+        return len(photos)
 
-    def update_config(self, config: AnalysisConfig) -> None:
-        """Apply new thresholds; no image is re-read."""
-        self._state.config = config
-        self.curate()
+    @property
+    def face_detector_name(self) -> str:
+        """Which face detector measures the photos (``unknown`` for a custom analyzer)."""
+        return str(getattr(self._analyzer, "face_detector_name", "unknown"))
+
+    @property
+    def config_is_current(self) -> bool:
+        """Whether the saved decisions were computed with the current thresholds."""
+        return self._state.config_hash == self._state.config.fingerprint()
+
+    def update_config(self, config: AnalysisConfig) -> RescoreReport:
+        """Apply new thresholds; no image is re-read.
+
+        Does nothing when the thresholds are the ones the decisions already
+        reflect, so calling it on every UI run is cheap.
+
+        Args:
+            config: The thresholds to use from now on.
+
+        Returns:
+            What changed. ``changed`` is False when nothing had to be redone.
+        """
+        state = self._state
+        if state.config_hash == config.fingerprint():
+            state.config = config
+            return RescoreReport()
+        before = {pid: p.is_selected for pid, p in state.photos.items()}
+        state.config = config
+        rescored = self.curate()
+        report = RescoreReport(changed=True, rescored=rescored)
+        for pid, photo in state.photos.items():
+            was_kept = before.get(pid, photo.is_selected)
+            if was_kept and not photo.is_selected:
+                report.newly_rejected += 1
+            elif not was_kept and photo.is_selected:
+                report.newly_kept += 1
+        return report
 
     def stats(self) -> DashboardStats:
         """Compute the dashboard numbers from the current state."""
@@ -328,6 +433,55 @@ class Pipeline:
             photo.rejection_reason = MANUAL_REJECTION_REASON
         self._sync_album()
         self.save()
+
+    def burst_winner(self, photo_id: str) -> PhotoItem | None:
+        """The photo kept from the burst ``photo_id`` belongs to, if it is another photo.
+
+        Returns:
+            The best kept photo of the same burst, or ``None`` when the photo is
+            in no burst or nothing else from the burst is kept.
+        """
+        photo = self._state.photos[photo_id]
+        if photo.burst_id is None:
+            return None
+        kept = [
+            other
+            for other in self._state.photos.values()
+            if other.burst_id == photo.burst_id and other.is_selected and other is not photo
+        ]
+        return max(kept, key=lambda p: p.metrics.overall_score, default=None)
+
+    def swap_burst_winner(self, photo_id: str) -> PhotoItem:
+        """Keep ``photo_id`` instead of the photo that won its burst.
+
+        Both decisions are manual, so later scans and setting changes leave them
+        alone.
+
+        Args:
+            photo_id: A rejected photo of a burst.
+
+        Returns:
+            The photo that was kept before and is rejected now.
+
+        Raises:
+            ValueError: The photo is kept already, is in no burst, or no other
+                photo of its burst is kept.
+        """
+        photo = self._state.photos[photo_id]
+        winner = self.burst_winner(photo_id)
+        if photo.is_selected or winner is None:
+            raise ValueError("There is no kept photo in this burst to swap with")
+        photo.is_selected = True
+        photo.selection_locked = True
+        photo.rejection_category = RejectionCategory.NONE
+        photo.rejection_reason = None
+        winner.is_selected = False
+        winner.selection_locked = True
+        winner.rejection_category = RejectionCategory.DUPLICATE
+        winner.rejection_reason = BURST_REJECTION_REASON
+        self._sync_album()
+        self.save()
+        return winner
 
     def set_scene(self, photo_id: str, scene: SceneType) -> None:
         """Override a photo's scene type."""
@@ -418,34 +572,50 @@ class Pipeline:
 
     # -------------------------------------------------------------- metadata
 
-    def write_metadata(self, progress: ProgressCallback | None = None) -> MetadataReport:
-        """Write ratings and keywords into every analyzed photo.
+    def write_metadata(
+        self,
+        progress: ProgressCallback | None = None,
+        target: MetadataTarget = MetadataTarget.EXIF,
+    ) -> MetadataReport:
+        """Write ratings and keywords for every analyzed photo.
 
-        The file fingerprint in the state is refreshed after each write so
-        the tagged file is not treated as modified by the next scan.
+        The file fingerprint in the state is refreshed after each EXIF write so
+        the tagged file is not treated as modified by the next scan. ``.xmp``
+        sidecars never touch the image, so its fingerprint (and any hard link
+        to it) stays as it was.
 
         Args:
             progress: Optional ``(done, total, rel_path)`` reporter.
+            target: EXIF inside JPEGs, XMP sidecar files, or both.
 
         Returns:
-            Counts of written, skipped (non-JPEG) and failed files.
+            Counts of written, skipped (non-JPEG), sidecar and failed files.
         """
         report = MetadataReport()
         titles = {c.cluster_id: c.title for c in self._state.clusters}
         photos = self._state.chronological()
         for done, photo in enumerate(photos, start=1):
             path = photo.absolute_path(self._root)
-            result = self._metadata_writer.write(path, photo, titles.get(photo.cluster_id or ""))
-            match result.status:
-                case MetadataStatus.WRITTEN:
-                    report.written += 1
-                    stat = path.stat()
-                    photo.size_bytes, photo.mtime_ns = stat.st_size, stat.st_mtime_ns
-                case MetadataStatus.SKIPPED:
-                    report.skipped += 1
-                case MetadataStatus.FAILED:
+            title = titles.get(photo.cluster_id or "")
+            if target in (MetadataTarget.EXIF, MetadataTarget.BOTH):
+                result = self._metadata_writer.write(path, photo, title)
+                match result.status:
+                    case MetadataStatus.WRITTEN:
+                        report.written += 1
+                        stat = path.stat()
+                        photo.size_bytes, photo.mtime_ns = stat.st_size, stat.st_mtime_ns
+                    case MetadataStatus.SKIPPED:
+                        report.skipped += 1
+                    case MetadataStatus.FAILED:
+                        report.failed += 1
+                        report.failures[photo.rel_path] = result.message
+            if target in (MetadataTarget.XMP, MetadataTarget.BOTH):
+                sidecar = self._sidecar_writer.write(path, photo, title)
+                if sidecar.status is MetadataStatus.WRITTEN:
+                    report.sidecars += 1
+                else:
                     report.failed += 1
-                    report.failures[photo.rel_path] = result.message
+                    report.failures[photo.rel_path] = sidecar.message
             if progress is not None:
                 progress(done, len(photos), photo.rel_path)
         self.save()
@@ -758,6 +928,37 @@ class Pipeline:
             self._root,
             options or ExportOptions(),
             output_path or self._root / DEFAULT_ALBUM_FILENAME,
+        )
+
+    def export_portable(
+        self, options: ExportOptions | None = None, folder: Path | None = None
+    ) -> Path:
+        """Export the album as a self-contained folder (HTML + print-ready images).
+
+        Args:
+            options: Title, format, print resolution and extras.
+            folder: Destination; defaults to ``<project>/PhotoSeder_Album_Portable``.
+
+        Returns:
+            Path of the ``album.html`` inside the folder.
+
+        Raises:
+            ValueError: If the album has no pages.
+        """
+        if not self._state.pages:
+            raise ValueError("The album has no pages yet; generate it first")
+        return self._exporter.export_portable(
+            self._state.pages,
+            self._state.photos,
+            self._root,
+            options or ExportOptions(portable=True),
+            folder or self._root / DEFAULT_PORTABLE_FOLDER,
+        )
+
+    def print_quality_report(self, options: ExportOptions | None = None) -> list[PrintQuality]:
+        """Print resolution (dpi) of every photo at its size on the album pages."""
+        return self._exporter.print_quality(
+            self._state.pages, self._state.photos, options or ExportOptions()
         )
 
     # ------------------------------------------------------------- autopilot

@@ -17,6 +17,8 @@ Design notes:
 
 from __future__ import annotations
 
+import hashlib
+import json
 import uuid
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -38,12 +40,24 @@ type Fingerprint = tuple[int, int]
 
 STATE_SCHEMA_VERSION = 1
 
+#: Version of the pixel measurements (blur, exposure, faces, hash...). Raise it
+#: whenever the analyzer measures something differently: cached measurements
+#: from an older version are then re-read from the images instead of reused.
+ANALYSIS_VERSION = 1
+
 IMAGE_EXTENSIONS: frozenset[str] = frozenset(
     {".jpg", ".jpeg", ".png", ".webp", ".bmp", ".tif", ".tiff", ".heic", ".heif"}
 )
 """Lower-case file suffixes treated as photos (HEIC needs ``pillow-heif``)."""
 
 JPEG_EXTENSIONS: frozenset[str] = frozenset({".jpg", ".jpeg"})
+#: Files that belong with photos but are not analyzed: videos (including the clip
+#: of a live photo), camera RAW files and ``.xmp`` sidecars.
+VIDEO_EXTENSIONS: frozenset[str] = frozenset({".mp4", ".mov", ".m4v", ".avi", ".mts", ".3gp"})
+RAW_EXTENSIONS: frozenset[str] = frozenset(
+    {".dng", ".cr2", ".cr3", ".nef", ".arw", ".raf", ".orf", ".rw2"}
+)
+COMPANION_EXTENSIONS: frozenset[str] = VIDEO_EXTENSIONS | RAW_EXTENSIONS | frozenset({".xmp"})
 """Suffixes that support lossless EXIF injection via ``piexif``."""
 
 
@@ -128,6 +142,16 @@ class AnalysisConfig:
     def to_dict(self) -> JsonDict:
         """Serialize to a JSON-compatible dictionary."""
         return {name: getattr(self, name) for name in self.__slots__}
+
+    def fingerprint(self) -> str:
+        """Deterministic SHA-256 of every parameter that shapes the decisions.
+
+        Two configs with the same fingerprint always give the same scores,
+        burst groups and events, so a fingerprint that matches the stored one
+        means nothing needs to be recomputed.
+        """
+        payload = json.dumps(self.to_dict(), sort_keys=True, separators=(",", ":"))
+        return hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
     @classmethod
     def from_dict(cls, data: JsonDict) -> AnalysisConfig:
@@ -252,6 +276,21 @@ class QualityMetrics:
         )
 
 
+def focal_point(faces: list[FaceBox]) -> tuple[float, float]:
+    """Where the people are in a photo, as ``(x, y)`` percentages in ``0..100``.
+
+    The centre of every face, weighted by face size, so a big face counts more
+    than a small one. A photo without faces has no focal point of its own and
+    returns the middle, ``(50.0, 50.0)``.
+    """
+    total = sum(face.width * face.height for face in faces)
+    if not faces or total <= 0:
+        return 50.0, 50.0
+    x = sum((face.x + face.width / 2) * face.width * face.height for face in faces) / total
+    y = sum((face.y + face.height / 2) * face.width * face.height for face in faces) / total
+    return round(min(max(x, 0.0), 1.0) * 100, 1), round(min(max(y, 0.0), 1.0) * 100, 1)
+
+
 @dataclass(slots=True)
 class PhotoItem:
     """One analyzed photo and every decision made about it.
@@ -277,6 +316,8 @@ class PhotoItem:
         scene_locked: The user overrode the scene type.
         rating_locked: The user overrode the star rating.
         selection_locked: The user overrode keep/reject.
+        focal_x: Horizontal position of the faces, ``0..100`` (``50`` when none).
+        focal_y: Vertical position of the faces, ``0..100`` (``50`` when none).
     """
 
     photo_id: str
@@ -299,6 +340,8 @@ class PhotoItem:
     scene_locked: bool = False
     rating_locked: bool = False
     selection_locked: bool = False
+    focal_x: float = 50.0
+    focal_y: float = 50.0
 
     @property
     def fingerprint(self) -> Fingerprint:
@@ -383,11 +426,16 @@ class PhotoItem:
             "scene_locked": self.scene_locked,
             "rating_locked": self.rating_locked,
             "selection_locked": self.selection_locked,
+            "focal_x": self.focal_x,
+            "focal_y": self.focal_y,
         }
 
     @classmethod
     def from_dict(cls, data: JsonDict) -> PhotoItem:
         """Deserialize from :meth:`to_dict` output."""
+        metrics = QualityMetrics.from_dict(data["metrics"])
+        # Older states have no focal point; the stored faces still give it.
+        fallback_x, fallback_y = focal_point(metrics.faces)
         return cls(
             photo_id=str(data["photo_id"]),
             rel_path=str(data["rel_path"]),
@@ -397,7 +445,7 @@ class PhotoItem:
             width=int(data["width"]),
             height=int(data["height"]),
             orientation=Orientation(data["orientation"]),
-            metrics=QualityMetrics.from_dict(data["metrics"]),
+            metrics=metrics,
             dhash=int(data.get("dhash", "0"), 16),
             scene=SceneType(data.get("scene", SceneType.GENERAL.value)),
             star_rating=int(data.get("star_rating", 1)),
@@ -411,6 +459,8 @@ class PhotoItem:
             scene_locked=bool(data.get("scene_locked", False)),
             rating_locked=bool(data.get("rating_locked", False)),
             selection_locked=bool(data.get("selection_locked", False)),
+            focal_x=float(data.get("focal_x", fallback_x)),
+            focal_y=float(data.get("focal_y", fallback_y)),
         )
 
 
@@ -503,11 +553,17 @@ class OrganizeOptions:
             ``YYYY-MM-DD_HH-MM-SS.ext``, so the files sort and filter by date.
         keep_original_name: With ``rename_by_date``, append the old name:
             ``YYYY-MM-DD_HH-MM-SS_IMG_1234.ext``.
+        include_companions: Also move/copy videos, RAW files and ``.xmp``
+            sidecars that belong with the photos: files with the same name
+            stem as a photo follow it (and are renamed along with it); with
+            ``BY_EVENT`` and ``BY_DAY`` other videos and RAW files are placed by
+            their file timestamp. They are journaled, so undo returns them too.
     """
 
     max_per_folder: int | None = None
     rename_by_date: bool = False
     keep_original_name: bool = False
+    include_companions: bool = False
 
 
 @dataclass(slots=True)
@@ -627,6 +683,11 @@ class ProjectState:
         pages: Album pages in print order.
         unreadable: Files that could not be decoded, ``rel_path -> reason``.
         updated_at: Last time the state was saved.
+        config_hash: :meth:`AnalysisConfig.fingerprint` of the config the stored
+            scores and decisions were computed with (empty if never scored).
+        analysis_version: :data:`ANALYSIS_VERSION` the measurements came from.
+        face_detector: Name of the face detector that measured the faces (empty
+            in states saved before this was recorded; those used ``Haar``).
     """
 
     root: Path
@@ -636,6 +697,9 @@ class ProjectState:
     pages: list[AlbumPage] = field(default_factory=list)
     unreadable: dict[str, str] = field(default_factory=dict)
     updated_at: datetime = field(default_factory=datetime.now)
+    config_hash: str = ""
+    analysis_version: int = ANALYSIS_VERSION
+    face_detector: str = ""
 
     def photos_by_path(self) -> dict[str, PhotoItem]:
         """Index photos by their current relative path."""
@@ -659,6 +723,9 @@ class ProjectState:
             "clusters": [cluster.to_dict() for cluster in self.clusters],
             "pages": [page.to_dict() for page in self.pages],
             "unreadable": dict(self.unreadable),
+            "config_hash": self.config_hash,
+            "analysis_version": self.analysis_version,
+            "face_detector": self.face_detector,
         }
 
     @classmethod
@@ -680,4 +747,8 @@ class ProjectState:
             pages=[AlbumPage.from_dict(p) for p in data.get("pages", [])],
             unreadable={str(k): str(v) for k, v in data.get("unreadable", {}).items()},
             updated_at=datetime.fromisoformat(data["updated_at"]),
+            config_hash=str(data.get("config_hash", "")),
+            # States written before versioning hold version-1 measurements.
+            analysis_version=int(data.get("analysis_version", 1)),
+            face_detector=str(data.get("face_detector", "")),
         )

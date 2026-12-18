@@ -19,10 +19,11 @@ Algorithms:
     eyes_open)``; the rest are rejected as duplicates.
 
     **Event clustering.** Walking the same chronological order, a new cluster
-    starts when the gap to the previous photo is at least ``event_gap_hours``
-    or the calendar date changes. Clusters are titled
-    ``YYYY-MM-DD_<Morning|Afternoon|Evening|Night>`` from their first photo,
-    with a numeric suffix when two clusters would share a title.
+    starts only when the gap to the previous photo is at least
+    ``event_gap_hours`` (default 3 h); midnight is *not* a boundary, so a late
+    evening that runs past 00:00 stays one chapter. Clusters are titled
+    ``YYYY-MM-DD_<Morning|Afternoon|Evening|Night>`` from their start
+    timestamp, with ``_2``, ``_3`` when two clusters would share a title.
 """
 
 from __future__ import annotations
@@ -42,6 +43,19 @@ _POPCOUNT = np.array([bin(i).count("1") for i in range(256)], dtype=np.uint8)
 
 _HASH_WIDTH = 9
 _HASH_HEIGHT = 8
+
+#: Look-alikes must have the same shape: aspect ratios may differ by at most 10 %.
+LOOKALIKE_ASPECT_TOLERANCE = 0.10
+#: Rows compared against every hash at once (a block of 256 x 10,000 uint64 is 20 MB).
+_SIMILARITY_BLOCK = 256
+
+
+def _popcount64(values: np.ndarray) -> np.ndarray:
+    """Number of set bits in each ``uint64`` of ``values`` (any shape)."""
+    if hasattr(np, "bitwise_count"):  # NumPy 2
+        return np.bitwise_count(values)
+    as_bytes = np.ascontiguousarray(values).view(np.uint8).reshape(*values.shape, 8)
+    return _POPCOUNT[as_bytes].sum(axis=-1)
 
 
 def compute_dhash(gray: np.ndarray) -> int:
@@ -123,14 +137,27 @@ class BurstDeduplicator:
         """Group look-alike photos regardless of when they were taken.
 
         Every pair whose hashes differ by at most ``burst_hamming_distance``
-        bits is joined (single linkage), so a duplicate saved weeks later or
-        copied into another folder is still found.
+        bits *and* whose shapes agree (aspect ratios within
+        :data:`LOOKALIKE_ASPECT_TOLERANCE`) is joined (single linkage), so a
+        duplicate saved weeks later or copied into another folder is still
+        found, while a crop to another shape or a rotated copy is not
+        mistaken for one.
+
+        The comparison is vectorized: the hash of a block of photos is XOR-ed
+        with all hashes at once and the differing bits are counted by NumPy,
+        so 10,000 photos take about a second. Only the (few) matching pairs
+        reach the Python-level union-find.
         """
         ordered = _chronological(photos)
         count = len(ordered)
         if count == 0:
             return []
         hashes = np.array([p.dhash for p in ordered], dtype=np.uint64)
+        shapes = np.log(
+            np.array([max(p.width, 1) / max(p.height, 1) for p in ordered], dtype=np.float64)
+        )
+        tolerance = np.log1p(LOOKALIKE_ASPECT_TOLERANCE)
+        threshold = config.burst_hamming_distance
         parent = list(range(count))
 
         def find(index: int) -> int:
@@ -139,11 +166,16 @@ class BurstDeduplicator:
                 index = parent[index]
             return index
 
-        for i in range(count - 1):
-            xor = np.bitwise_xor(hashes[i + 1 :], hashes[i])
-            distances = _POPCOUNT[xor.view(np.uint8).reshape(-1, 8)].sum(axis=1)
-            for offset in np.nonzero(distances <= config.burst_hamming_distance)[0]:
-                a, b = find(i), find(i + 1 + int(offset))
+        columns = np.arange(count)
+        for start in range(0, count - 1, _SIMILARITY_BLOCK):
+            stop = min(start + _SIMILARITY_BLOCK, count)
+            distances = _popcount64(np.bitwise_xor(hashes[start:stop, None], hashes[None, :]))
+            close = distances <= threshold
+            close &= np.abs(shapes[start:stop, None] - shapes[None, :]) <= tolerance
+            close &= columns[None, :] > np.arange(start, stop)[:, None]  # each pair once
+            rows, cols = np.nonzero(close)
+            for row, col in zip((rows + start).tolist(), cols.tolist(), strict=True):
+                a, b = find(row), find(col)
                 if a != b:
                     parent[b] = a
 
@@ -216,11 +248,8 @@ class BurstDeduplicator:
         previous: PhotoItem | None = None
 
         for photo in _chronological(photos):
-            starts_new = (
-                previous is None
-                or photo.captured_at - previous.captured_at >= gap
-                or photo.captured_at.date() != previous.captured_at.date()
-            )
+            # Time gap only: a party that runs past midnight stays one event.
+            starts_new = previous is None or photo.captured_at - previous.captured_at >= gap
             if starts_new:
                 base = f"{photo.captured_at:%Y-%m-%d}_{day_part(photo.captured_at)}"
                 used_titles[base] = used_titles.get(base, 0) + 1

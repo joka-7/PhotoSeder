@@ -39,9 +39,11 @@ if str(_REPO_ROOT) not in sys.path:  # Allows running without `pip install -e .`
 from photoseder.domain.enums import (  # noqa: E402
     FileActionMode,
     LayoutTemplate,
+    MetadataTarget,
     OrganizationStrategy,
     Orientation,
     PageSize,
+    PrintLevel,
     RejectionCategory,
     SceneType,
 )
@@ -62,12 +64,13 @@ from photoseder.services.layout_planner import (  # noqa: E402
     MAX_PHOTOS_PER_PAGE,
     compatible_templates,
 )
+from photoseder.services.organizer import COMPANION_STRATEGIES  # noqa: E402
 from photoseder.services.problems import (  # noqa: E402
     Problem,
     detect_problems,
 )
 from photoseder.services.thumbnails import ThumbnailCache, jpeg_data_uri  # noqa: E402
-from photoseder.ui.i18n import DEFAULT_LANGUAGE, LANGUAGES, translate  # noqa: E402
+from photoseder.ui.i18n import DEFAULT_LANGUAGE, EN, LANGUAGES, translate  # noqa: E402
 from photoseder.ui.style import (  # noqa: E402
     BASE_CSS,
     hero_html,
@@ -186,7 +189,7 @@ def reason_text(photo: PhotoItem) -> str:
     number = re.search(r"([0-9]+\.[0-9]+)", reason)
     value = number.group(1) if number else ""
     if reason.startswith("Burst duplicate"):
-        return t("reason_dup")
+        return t("reason_dup_chosen") if photo.selection_locked else t("reason_dup")
     if reason.startswith("Rejected manually"):
         return t("reason_manual")
     for prefix, key in (
@@ -331,6 +334,10 @@ def run_scan(pipe: Pipeline) -> None:
     if result.removed:
         parts.append(t("scan_removed", n=result.removed))
     flash(t("scan_done", parts=", ".join(parts)))
+    if result.reanalyzed_all:
+        flash(t("scan_reread"))
+    elif not result.full_scan:
+        flash(t("scan_fast", n=result.rescored))
     if result.errors:
         flash(t("unreadable_flash", n=len(result.errors)), "warning")
 
@@ -355,8 +362,13 @@ def render_folder_navigation(pipe: Pipeline) -> None:
         st.sidebar.caption(t("nav_at_home", n=len(folders)))
     else:
         st.sidebar.caption(
-            t("nav_at", i=index + 1, n=len(folders), name=folders[index].name,
-              count=folders[index].photo_count)
+            t(
+                "nav_at",
+                i=index + 1,
+                n=len(folders),
+                name=folders[index].name,
+                count=folders[index].photo_count,
+            )
         )
     back, forward = st.sidebar.columns(2)
     back.button(
@@ -448,97 +460,133 @@ def render_sidebar() -> None:
     config = pipe.state.config
     st.sidebar.subheader(t("settings_title"))
     st.sidebar.caption(t("settings_intro"))
-    with st.sidebar.form("thresholds"):
-        st.markdown(f"**{t('quality_section')}**")
-        blur = st.slider(
-            t("blur"), 20, 400, int(config.blur_threshold), step=10, help=t("blur_help")
+    key = f"{lk('cfg')}_{pipe.root}"  # each folder keeps its own sliders
+    side = st.sidebar
+    side.markdown(f"**{t('quality_section')}**")
+    blur = side.slider(
+        t("blur"),
+        20,
+        400,
+        int(config.blur_threshold),
+        step=10,
+        help=t("blur_help"),
+        key=f"{key}_blur",
+    )
+    reject = side.slider(
+        t("reject_score"),
+        0.20,
+        0.70,
+        float(config.reject_threshold),
+        step=0.01,
+        help=t("reject_score_help"),
+        key=f"{key}_reject",
+    )
+    exposure_gate = side.slider(
+        t("exposure_gate"),
+        0.10,
+        0.70,
+        float(config.exposure_gate),
+        step=0.01,
+        help=t("exposure_gate_help"),
+        key=f"{key}_exposure",
+    )
+    hero = side.slider(
+        t("hero"),
+        0.60,
+        0.95,
+        float(config.hero_threshold),
+        step=0.01,
+        help=t("hero_help"),
+        key=f"{key}_hero",
+    )
+    hero_print = side.slider(
+        t("hero_print"),
+        0.0,
+        0.9,
+        float(config.hero_min_print_score),
+        step=0.05,
+        help=t("hero_print_help"),
+        key=f"{key}_hero_print",
+    )
+    side.markdown(f"**{t('eyes_section')}**")
+    eyes_min = side.slider(
+        t("eyes_min"),
+        0,
+        30,
+        round(config.eyes_check_min_face * 100),
+        help=t("eyes_min_help"),
+        key=f"{key}_eyes_min",
+    )
+    detector_key = f"detector_{pipe.face_detector_name}"
+    if detector_key in EN:
+        side.caption(t(detector_key))
+    eyes_strict = side.checkbox(
+        t("eyes_strict"),
+        value=config.eyes_check_strict,
+        help=t("eyes_strict_help"),
+        key=f"{key}_eyes_strict",
+    )
+    side.markdown(f"**{t('similar_section')}**")
+    window = side.slider(
+        t("window"),
+        1,
+        60,
+        int(config.burst_window_seconds),
+        help=t("window_help"),
+        key=f"{key}_window",
+    )
+    hamming = side.slider(
+        t("hamming"),
+        0,
+        16,
+        int(config.burst_hamming_distance),
+        help=t("hamming_help"),
+        key=f"{key}_hamming",
+    )
+    similar_anywhere = side.checkbox(
+        t("similar_anywhere"),
+        value=config.similar_anywhere,
+        help=t("similar_anywhere_help"),
+        key=f"{key}_similar",
+    )
+    gap = side.slider(
+        t("gap"),
+        0.5,
+        12.0,
+        float(config.event_gap_hours),
+        step=0.5,
+        help=t("gap_help"),
+        key=f"{key}_gap",
+    )
+    # The sliders are live: whenever they differ from the thresholds the saved
+    # decisions were computed with, re-score from the cached measurements.
+    report = pipe.update_config(
+        dataclasses.replace(
+            config,
+            blur_threshold=float(blur),
+            reject_threshold=reject,
+            exposure_gate=exposure_gate,
+            hero_threshold=hero,
+            hero_min_print_score=hero_print,
+            burst_window_seconds=float(window),
+            burst_hamming_distance=hamming,
+            similar_anywhere=similar_anywhere,
+            eyes_check_min_face=eyes_min / 100,
+            eyes_check_strict=eyes_strict,
+            event_gap_hours=gap,
         )
-        reject = st.slider(
-            t("reject_score"),
-            0.20,
-            0.70,
-            float(config.reject_threshold),
-            step=0.01,
-            help=t("reject_score_help"),
-        )
-        exposure_gate = st.slider(
-            t("exposure_gate"),
-            0.10,
-            0.70,
-            float(config.exposure_gate),
-            step=0.01,
-            help=t("exposure_gate_help"),
-        )
-        hero = st.slider(
-            t("hero"),
-            0.60,
-            0.95,
-            float(config.hero_threshold),
-            step=0.01,
-            help=t("hero_help"),
-        )
-        hero_print = st.slider(
-            t("hero_print"),
-            0.0,
-            0.9,
-            float(config.hero_min_print_score),
-            step=0.05,
-            help=t("hero_print_help"),
-        )
-        st.markdown(f"**{t('eyes_section')}**")
-        eyes_min = st.slider(
-            t("eyes_min"),
-            0,
-            30,
-            round(config.eyes_check_min_face * 100),
-            help=t("eyes_min_help"),
-        )
-        eyes_strict = st.checkbox(
-            t("eyes_strict"), value=config.eyes_check_strict, help=t("eyes_strict_help")
-        )
-        st.markdown(f"**{t('similar_section')}**")
-        window = st.slider(
-            t("window"), 1, 60, int(config.burst_window_seconds), help=t("window_help")
-        )
-        hamming = st.slider(
-            t("hamming"),
-            0,
-            16,
-            int(config.burst_hamming_distance),
-            help=t("hamming_help"),
-        )
-        similar_anywhere = st.checkbox(
-            t("similar_anywhere"),
-            value=config.similar_anywhere,
-            help=t("similar_anywhere_help"),
-        )
-        gap = st.slider(
-            t("gap"),
-            0.5,
-            12.0,
-            float(config.event_gap_hours),
-            step=0.5,
-            help=t("gap_help"),
-        )
-        if st.form_submit_button(t("apply"), width="stretch"):
-            pipe.update_config(
-                dataclasses.replace(
-                    config,
-                    blur_threshold=float(blur),
-                    reject_threshold=reject,
-                    exposure_gate=exposure_gate,
-                    hero_threshold=hero,
-                    hero_min_print_score=hero_print,
-                    burst_window_seconds=float(window),
-                    burst_hamming_distance=hamming,
-                    similar_anywhere=similar_anywhere,
-                    eyes_check_min_face=eyes_min / 100,
-                    eyes_check_strict=eyes_strict,
-                    event_gap_hours=gap,
-                )
+    )
+    if report.changed:
+        for stale in ("preview", "gallery_page"):
+            st.session_state.pop(stale, None)
+        flash(
+            t(
+                "rescored",
+                n=report.rescored,
+                out=report.newly_rejected,
+                back=report.newly_kept,
             )
-            flash(t("applied"))
-            st.rerun()
+        )
     st.sidebar.caption(t("settings_foot"))
 
 
@@ -618,7 +666,7 @@ def card_image_html(photo: PhotoItem, problems: list[Problem]) -> str | None:
         return None
     labels = "".join(
         f'<span style="background:{"#c0392b" if p.is_serious else "#d97706"};color:#fff;'
-        'padding:2px 9px;border-radius:12px;font-size:12px;font-weight:600;'
+        "padding:2px 9px;border-radius:12px;font-size:12px;font-weight:600;"
         f'box-shadow:0 1px 3px rgba(0,0,0,.4)">{"⛔" if p.is_serious else "⚠"} '
         f"{t(f'prob_{p.value}')}</span>"
         for p in problems
@@ -634,6 +682,47 @@ def card_image_html(photo: PhotoItem, problems: list[Problem]) -> str | None:
     )
 
 
+def open_comparison(photo_id: str) -> None:
+    """Open the side-by-side window for a rejected burst photo."""
+    st.dialog(t("compare_title"), width="large")(render_comparison)(photo_id)
+
+
+def render_comparison(photo_id: str) -> None:
+    """Show the kept photo of a burst next to a rejected one, with a one-click swap."""
+    pipe = pipeline()
+    photo = pipe.state.photos.get(photo_id)
+    winner = pipe.burst_winner(photo_id) if photo is not None else None
+    if photo is None or winner is None or photo.is_selected:
+        st.info(t("compare_gone"))
+        return
+    st.caption(t("compare_help"))
+    left, right = st.columns(2)
+    config = pipe.state.config
+    sides = ((left, winner, t("compare_kept")), (right, photo, t("compare_other")))
+    for column, shown, title in sides:
+        with column:
+            st.markdown(f"**{title}**")
+            image = card_image_html(shown, detect_problems(shown, config))
+            if image is not None:
+                st.markdown(image, unsafe_allow_html=True)
+            metrics = shown.metrics
+            st.markdown(
+                f'<div class="ps-name">{ltr(html.escape(shown.name))}</div>'
+                f'<div class="ps-meta">{t("score", value=f"{metrics.overall_score:.2f}")}<br>'
+                f"{t('compare_sharp', value=f'{metrics.sharpness:.2f}')}<br>"
+                f"{t('compare_eyes', value=f'{metrics.eyes_open:.2f}')}<br>"
+                f"{ltr(f'{shown.width}x{shown.height}')}</div>",
+                unsafe_allow_html=True,
+            )
+    swap, close = st.columns(2)
+    if swap.button(t("compare_swap"), type="primary", width="stretch"):
+        pipe.swap_burst_winner(photo_id)
+        flash(t("compare_swapped"))
+        st.rerun()
+    if close.button(t("compare_close"), width="stretch"):
+        st.rerun()
+
+
 def render_photo_card(photo: PhotoItem) -> None:
     """One gallery card: thumbnail, facts and the curation controls."""
     with st.container(border=True):
@@ -645,9 +734,7 @@ def render_photo_card(photo: PhotoItem) -> None:
 
         metrics = photo.metrics
         if photo.is_selected:
-            status = pill_html(
-                t("kept_restored") if photo.selection_locked else t("kept"), "ok"
-            )
+            status = pill_html(t("kept_restored") if photo.selection_locked else t("kept"), "ok")
         else:
             status = pill_html(reason_text(photo), "bad")
         st.markdown(
@@ -669,6 +756,14 @@ def render_photo_card(photo: PhotoItem) -> None:
             type="secondary" if photo.is_selected else "primary",
             width="stretch",
         )
+
+        if (
+            not photo.is_selected
+            and photo.burst_id is not None
+            and pipeline().burst_winner(photo.photo_id) is not None
+            and st.button(t("compare_btn"), key=f"compare_{photo.photo_id}", width="stretch")
+        ):
+            open_comparison(photo.photo_id)
 
         scene_key, rating_key = lk(f"scene_{photo.photo_id}"), f"rating_{photo.photo_id}"
         st.session_state[scene_key] = photo.scene.value
@@ -885,7 +980,7 @@ def render_cull_tab(pipe: Pipeline) -> None:
     if order in (SORT_BEST, SORT_WORST):
         photos.sort(key=lambda p: p.metrics.overall_score, reverse=(order == SORT_BEST))
     elif order == SORT_SIZE:
-        photos.sort(key=lambda p: (p.width * p.height), reverse=True)
+        photos.sort(key=lambda p: p.width * p.height, reverse=True)
     if not photos:
         st.info(t("no_match"))
         return
@@ -926,10 +1021,17 @@ def organize_options(strategy: OrganizationStrategy) -> OrganizeOptions:
     """Draw the folder options and return what the user chose."""
     cull = strategy is OrganizationStrategy.CULL_REJECTED
     renaming = strategy is OrganizationStrategy.RENAME_BY_DATE
-    if cull:
+    if strategy not in COMPANION_STRATEGIES and not cull:
         return OrganizeOptions()
 
     st.markdown(f"**{t('options')}**")
+    companions = st.checkbox(
+        t("companions_on"),
+        key=f"organize_companions_{strategy.value}",
+        help=t("companions_help"),
+    )
+    if cull:
+        return OrganizeOptions(include_companions=companions)
     max_per_folder: int | None = None
     if not renaming and strategy is not OrganizationStrategy.BY_DAY:
         limit_cols = st.columns([3, 2])
@@ -949,7 +1051,10 @@ def organize_options(strategy: OrganizationStrategy) -> OrganizeOptions:
         t("rename_keep"), key="organize_keep", help=t("rename_keep_help")
     )
     return OrganizeOptions(
-        max_per_folder=max_per_folder, rename_by_date=bool(rename), keep_original_name=keep_old
+        max_per_folder=max_per_folder,
+        rename_by_date=bool(rename),
+        keep_original_name=keep_old,
+        include_companions=companions,
     )
 
 
@@ -1055,21 +1160,36 @@ def render_organize_tab(pipe: Pipeline) -> None:
     st.divider()
     st.subheader(t("exif_header"))
     st.caption(t("exif_text"))
+    targets = {
+        MetadataTarget.EXIF: t("target_exif"),
+        MetadataTarget.XMP: t("target_xmp"),
+        MetadataTarget.BOTH: t("target_both"),
+    }
+    target = st.radio(
+        t("target_label"),
+        list(targets),
+        format_func=targets.get,
+        key=lk("metadata_target"),
+        horizontal=True,
+        help=t("target_help"),
+    )
     if st.button(t("exif_btn"), type="primary"):
         bar = st.progress(0.0, text=t("exif_progress"))
         report = pipe.write_metadata(
             lambda done, total, name: bar.progress(
                 done / total, text=t("exif_item", done=done, total=total, name=name)
-            )
+            ),
+            target,
         )
         bar.empty()
         st.session_state["metadata_report"] = report
     report = st.session_state.get("metadata_report")
     if report is not None:
-        cols = st.columns(3)
+        cols = st.columns(4)
         cols[0].metric(t("exif_written"), report.written)
         cols[1].metric(t("exif_skipped"), report.skipped)
-        cols[2].metric(t("exif_failed"), report.failed)
+        cols[2].metric(t("exif_sidecars"), report.sidecars)
+        cols[3].metric(t("exif_failed"), report.failed)
         if report.failures:
             with st.expander(t("failures")):
                 for rel_path, reason in report.failures.items():
@@ -1181,6 +1301,9 @@ def export_options() -> ExportOptions:
         embed_images=st.session_state.get("export_embed", True),
         crop_to_fill=st.session_state.get("export_crop", True),
         include_cover=st.session_state.get("export_cover", True),
+        print_dpi=int(st.session_state.get("export_dpi", 300)),
+        captions=st.session_state.get("export_captions", False),
+        quality_badges=st.session_state.get("export_badges", False),
         language=lang(),
     )
 
@@ -1399,6 +1522,23 @@ def render_studio_tab(pipe: Pipeline) -> None:
     render_export_section(pipe)
 
 
+def render_print_quality(pipe: Pipeline) -> None:
+    """Summarise print resolution per photo and list the ones that are too small."""
+    if not pipe.state.pages:
+        return
+    report = pipe.print_quality_report(export_options())
+    counts = {level: sum(1 for item in report if item.level == level) for level in PrintLevel}
+    cols = st.columns(3)
+    cols[0].metric(t("quality_excellent"), counts[PrintLevel.EXCELLENT])
+    cols[1].metric(t("quality_good"), counts[PrintLevel.GOOD])
+    cols[2].metric(t("quality_low"), counts[PrintLevel.LOW])
+    low = [item for item in report if item.level == PrintLevel.LOW]
+    if low:
+        with st.expander(t("quality_low_list", n=len(low))):
+            for item in low:
+                st.write(t("quality_row", page=item.page, name=item.name, dpi=round(item.dpi)))
+
+
 def render_export_section(pipe: Pipeline) -> None:
     """Export settings and the print-ready HTML export button."""
     st.subheader(t("export_header"))
@@ -1415,6 +1555,12 @@ def render_export_section(pipe: Pipeline) -> None:
     toggles[0].checkbox(t("embed"), value=True, key="export_embed", help=t("embed_help"))
     toggles[1].checkbox(t("crop"), value=True, key="export_crop", help=t("crop_help"))
     toggles[2].checkbox(t("cover"), value=True, key="export_cover")
+    extras = st.columns(3)
+    extras[0].selectbox(t("print_dpi"), [300, 150], key="export_dpi", help=t("print_dpi_help"))
+    extras[1].checkbox(t("captions"), value=False, key="export_captions")
+    extras[2].checkbox(t("badges"), value=False, key="export_badges", help=t("badges_help"))
+
+    render_print_quality(pipe)
 
     if st.button(t("export_btn"), type="primary"):
         name = Path(st.session_state["export_filename"].strip() or DEFAULT_ALBUM_FILENAME).name
@@ -1427,6 +1573,17 @@ def render_export_section(pipe: Pipeline) -> None:
                 st.error(t("export_failed", error=translate_error(exc)))
                 return
         st.session_state["export_path"] = str(output)
+
+    if st.button(t("export_portable_btn"), help=t("export_portable_help")):
+        with st.spinner(t("rendering")):
+            try:
+                portable = pipe.export_portable(export_options())
+            except (ValueError, OSError) as exc:
+                st.error(t("export_failed", error=translate_error(exc)))
+                return
+        st.session_state["portable_path"] = str(portable.parent)
+    if st.session_state.get("portable_path"):
+        st.success(t("portable_saved", path=st.session_state["portable_path"]))
 
     exported = st.session_state.get("export_path")
     if exported and Path(exported).is_file():
