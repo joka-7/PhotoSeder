@@ -674,7 +674,7 @@ def card_image_html(photo: PhotoItem, problems: list[Problem]) -> str | None:
     border = "3px solid #c0392b" if not photo.is_selected else "3px solid transparent"
     return (
         '<div style="position:relative;line-height:0">'
-        f'<img src="{jpeg_data_uri(data)}" alt="{photo.name}" '
+        f'<img src="{jpeg_data_uri(data)}" alt="{html.escape(photo.name)}" '
         f'style="width:100%;border-radius:8px;border:{border};box-sizing:border-box">'
         '<div style="position:absolute;top:8px;left:8px;right:8px;display:flex;'
         f'flex-wrap:wrap;gap:4px;line-height:1.2;direction:{"rtl" if lang() == "he" else "ltr"}">'

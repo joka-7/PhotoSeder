@@ -114,6 +114,12 @@ def test_default_falls_back_to_haar_then_to_nothing(monkeypatch: pytest.MonkeyPa
     assert isinstance(default_face_detector(), NoFaceDetector)
 
 
+def test_installed_opencv_ships_the_haar_fallback() -> None:
+    # OpenCV 5 dropped the Haar cascades; without them and without the YuNet
+    # model the app finds no faces at all, so the dependency pin must hold.
+    assert face_detectors.haar_available()
+
+
 def test_analyzer_works_without_any_detector(
     tmp_path: Path, make_photo: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
