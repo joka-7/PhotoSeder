@@ -28,8 +28,9 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install -e ".[desktop,build]"
+      # Required: without this model the installer falls back to the basic
+      # Haar detector, which judges eyes far less reliably.
       - name: Fetch the YuNet face model (checked by SHA-256)
-        continue-on-error: true
         run: python -m photoseder.services.face_models
       - name: Bundle the executable
         run: pyinstaller packaging/photoseder.spec --noconfirm
