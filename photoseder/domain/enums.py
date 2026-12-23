@@ -51,6 +51,8 @@ class LayoutTemplate(StrEnum):
     DUO_HORIZONTAL = "duo_horizontal"
     TRIO_FEATURE = "trio_feature"
     QUAD_GRID = "quad_grid"
+    FIVE_FEATURE = "five_feature"
+    SIX_GRID = "six_grid"
 
     @property
     def capacity(self) -> int:
@@ -61,6 +63,8 @@ class LayoutTemplate(StrEnum):
             LayoutTemplate.DUO_HORIZONTAL: 2,
             LayoutTemplate.TRIO_FEATURE: 3,
             LayoutTemplate.QUAD_GRID: 4,
+            LayoutTemplate.FIVE_FEATURE: 5,
+            LayoutTemplate.SIX_GRID: 6,
         }[self]
 
     @property

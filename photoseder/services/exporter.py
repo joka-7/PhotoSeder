@@ -13,6 +13,8 @@ Design:
     duo_horizontal ``1fr 1fr / 1fr``           stacked
     trio_feature   ``1fr 1fr / 2fr 1fr``       first cell spans both rows
     quad_grid      ``1fr 1fr / 1fr 1fr``       2 x 2
+    five_feature   ``1fr 1fr / 2fr 1fr 1fr``   first cell spans both rows
+    six_grid       ``1fr 1fr / 1fr 1fr 1fr``   3 x 2
     ============== =========================== ==========================
 
     All lengths derive from one CSS variable, ``--u`` ("one page
@@ -83,6 +85,11 @@ def cell_sizes_mm(
             return [(wide, height), (narrow, half_h), (narrow, half_h)]
         case LayoutTemplate.QUAD_GRID:
             return [(half_w, half_h)] * 4
+        case LayoutTemplate.FIVE_FEATURE:
+            unit = (width - 2 * _GRID_GAP_MM) / 4
+            return [(unit * 2, height), *[(unit, half_h)] * 4]
+        case LayoutTemplate.SIX_GRID:
+            return [((width - 2 * _GRID_GAP_MM) / 3, half_h)] * 6
     return [(width, height)] * template.capacity
 
 
@@ -146,6 +153,9 @@ _TEMPLATE = """<!DOCTYPE html>
   .trio_feature { grid-template: 1fr 1fr / 2fr 1fr; }
   .trio_feature .cell:first-child { grid-row: 1 / span 2; }
   .quad_grid { grid-template: 1fr 1fr / 1fr 1fr; }
+  .five_feature { grid-template: 1fr 1fr / 2fr 1fr 1fr; }
+  .five_feature .cell:first-child { grid-row: 1 / span 2; }
+  .six_grid { grid-template: 1fr 1fr / 1fr 1fr 1fr; }
   .cell { position: relative; min-width: 0; min-height: 0; overflow: hidden; }
   .cell img { position: absolute; inset: 0; width: 100%; height: 100%; display: block;
     object-fit: {{ 'cover' if crop_to_fill else 'contain' }}; object-position: center 35%; }

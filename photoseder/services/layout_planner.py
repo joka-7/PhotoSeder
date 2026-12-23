@@ -9,8 +9,9 @@ Algorithm (deterministic greedy pass over a chronological sequence):
     2. The photos between heroes form a *run*. A run is cut into pages of up
        to ``max_photos_per_page`` photos:
 
-       * four photos become a ``QUAD_GRID`` only when all four are ``GROUP``
-         or ``GENERAL`` candids; otherwise the page takes three;
+       * four to six photos become a ``QUAD_GRID``, ``FIVE_FEATURE`` or
+         ``SIX_GRID`` only when all of them are ``GROUP`` or ``GENERAL``
+         candids; otherwise the page takes three;
        * three photos become a ``TRIO_FEATURE`` with the photo that has the
          best mix of quality and print size moved to the dominant slot;
        * two photos become ``DUO_HORIZONTAL`` (stacked) when both are
@@ -43,7 +44,7 @@ from photoseder.domain.models import (
     new_id,
 )
 
-MAX_PHOTOS_PER_PAGE = 4
+MAX_PHOTOS_PER_PAGE = 6
 #: Width-to-height ratio from which a photo is treated as a panorama.
 PANORAMA_ASPECT = 2.0
 _HERO_SCENES = (SceneType.LANDSCAPE, SceneType.PORTRAIT)
@@ -123,7 +124,9 @@ class SmartLayoutPlanner:
         while index < len(run):
             remaining = len(run) - index
             size = min(limit, remaining)
-            if size == 4 and not all(p.scene in _CANDID_SCENES for p in run[index : index + 4]):
+            if size >= 4 and not all(
+                p.scene in _CANDID_SCENES for p in run[index : index + size]
+            ):
                 size = 3
             if size >= 3 and remaining - size == 1:
                 size -= 1
@@ -131,7 +134,7 @@ class SmartLayoutPlanner:
             index += size
 
             template = self.choose_template(group)
-            if template is LayoutTemplate.TRIO_FEATURE:
+            if template in (LayoutTemplate.TRIO_FEATURE, LayoutTemplate.FIVE_FEATURE):
                 dominant = max(group, key=self.layout_strength)
                 group = [dominant, *[p for p in group if p is not dominant]]
             pages.append(self._page(group, template))
@@ -154,7 +157,9 @@ class SmartLayoutPlanner:
             return LayoutTemplate.DUO_HORIZONTAL if both_horizontal else LayoutTemplate.DUO_VERTICAL
         if count == 3:
             return LayoutTemplate.TRIO_FEATURE
-        return LayoutTemplate.QUAD_GRID
+        if count == 4:
+            return LayoutTemplate.QUAD_GRID
+        return LayoutTemplate.FIVE_FEATURE if count == 5 else LayoutTemplate.SIX_GRID
 
     def recalculate_page(self, page: AlbumPage, photos_by_id: dict[str, PhotoItem]) -> None:
         """Re-pick a page's template after its photos changed.
