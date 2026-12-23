@@ -73,8 +73,9 @@ sidebar. Every setting has a help tooltip, and the **Guide** tab explains everyt
 
 | Tab | Function |
 |---|---|
+| Plan your album | Name the album and choose pages x photos per page; shows how many photos to keep, suggests which to add or drop (pinned photos are never dropped), pages per event, progress strip |
 | 1 · Scan & cull | Statistics (kept/rejected, wide/tall/square, scenery/portrait/group, stars, largest print size), filterable gallery, restore/reject, override type and stars |
-| 2 · Folders & names | Set aside rejects, sort by event or type, collect Best-Of, **rename files to `YYYY-MM-DD_HH-MM-SS`**, **limit the number of photos per folder**; move/copy/hard link, dry run, undo; write ratings and keywords to EXIF |
+| 2 · Folders & names | Set aside rejects, sort by event or type, collect Best-Of, **rename files to `YYYY-MM-DD_HH-MM-SS`**, **limit the number of photos per folder**, **one subfolder per album page** (`Album_Pages/Page_NN`, files numbered in page order); move/copy/hard link, dry run, undo; write ratings and keywords to EXIF |
 | 3 · Album | One-click album or event-by-event; pages are laid out by quality, size and shape |
 | 4 · Edit pages & export | Per-page preview, layout switch, reorder/move/remove/add photos, export print-ready HTML (Hebrew or English) |
 

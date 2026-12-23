@@ -7,6 +7,7 @@ printed album in the user's language, without changing the stored identifier.
 
 from __future__ import annotations
 
+import re
 from datetime import datetime
 
 _DAY_PARTS = {
@@ -70,3 +71,13 @@ def format_date(moment: datetime, language: str) -> str:
     if language == "he":
         return f"{moment.day} ב{month_name(moment.month, 'he')} {moment.year}"
     return f"{moment.day} {month_name(moment.month, 'en')} {moment.year}"
+
+
+def album_file_name(title: str, default: str = "PhotoSeder_Album.html") -> str:
+    """A file system safe ``.html`` name made from an album's title.
+
+    Letters of any language are kept; everything else becomes ``_``. A title
+    with nothing usable gives ``default``.
+    """
+    stem = re.sub(r"[^\w.-]+", "_", title.strip(), flags=re.UNICODE).strip("._")
+    return f"{stem}.html" if stem else default

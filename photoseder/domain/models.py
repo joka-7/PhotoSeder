@@ -558,12 +558,22 @@ class OrganizeOptions:
             stem as a photo follow it (and are renamed along with it); with
             ``BY_EVENT`` and ``BY_DAY`` other videos and RAW files are placed by
             their file timestamp. They are journaled, so undo returns them too.
+        number_in_page: ``BY_PAGE`` only: prefix every file name with its position
+            on the page (``01_``, ``02_``...), so a folder lists the photos in page order.
+        page_folders: ``BY_PAGE`` only: ``photo_id -> folder`` (relative to the
+            project) for every photo that is on an album page. Filled in by the
+            pipeline from the album.
+        page_positions: ``BY_PAGE`` only: ``photo_id -> 1-based position on its
+            page``; used for the ``NN_`` prefix.
     """
 
     max_per_folder: int | None = None
     rename_by_date: bool = False
     keep_original_name: bool = False
     include_companions: bool = False
+    number_in_page: bool = False
+    page_folders: dict[str, str] = field(default_factory=dict)
+    page_positions: dict[str, int] = field(default_factory=dict)
 
 
 @dataclass(slots=True)
@@ -688,6 +698,9 @@ class ProjectState:
         analysis_version: :data:`ANALYSIS_VERSION` the measurements came from.
         face_detector: Name of the face detector that measured the faces (empty
             in states saved before this was recorded; those used ``Haar``).
+        album_title: The album's name (empty until the user sets one).
+        album_goal: ``{"pages": n, "photos_per_page": m}`` the user is aiming
+            for, or empty when no goal is set.
     """
 
     root: Path
@@ -700,6 +713,8 @@ class ProjectState:
     config_hash: str = ""
     analysis_version: int = ANALYSIS_VERSION
     face_detector: str = ""
+    album_title: str = ""
+    album_goal: dict[str, int] = field(default_factory=dict)
 
     def photos_by_path(self) -> dict[str, PhotoItem]:
         """Index photos by their current relative path."""
@@ -726,6 +741,8 @@ class ProjectState:
             "config_hash": self.config_hash,
             "analysis_version": self.analysis_version,
             "face_detector": self.face_detector,
+            "album_title": self.album_title,
+            "album_goal": dict(self.album_goal),
         }
 
     @classmethod
@@ -751,4 +768,6 @@ class ProjectState:
             # States written before versioning hold version-1 measurements.
             analysis_version=int(data.get("analysis_version", 1)),
             face_detector=str(data.get("face_detector", "")),
+            album_title=str(data.get("album_title", "")),
+            album_goal={str(k): int(v) for k, v in data.get("album_goal", {}).items()},
         )

@@ -65,6 +65,7 @@ COMPANION_STRATEGIES = frozenset(
         OrganizationStrategy.BY_DAY,
         OrganizationStrategy.BY_EVENT,
         OrganizationStrategy.BY_SCENE,
+        OrganizationStrategy.BY_PAGE,
         OrganizationStrategy.CULL_REJECTED,
         OrganizationStrategy.RENAME_BY_DATE,
     }
@@ -148,7 +149,7 @@ class FolderOrganizer:
             if renaming:
                 folder: str | None = _parent_folder(photo)
             else:
-                folder = self._target_folder(photo, strategy, titles)
+                folder = self._target_folder(photo, strategy, titles, options)
             if folder is None or photo.photo_id not in allowed:
                 continue
             source = photo.absolute_path(self._root)
@@ -159,6 +160,9 @@ class FolderOrganizer:
                 continue
 
             name = _dated_name(photo, options.keep_original_name) if rename else source.name
+            position = options.page_positions.get(photo.photo_id)
+            if options.number_in_page and position is not None:
+                name = f"{position:02d}_{name}"
             destination = self._free_destination(target_dir / name, claimed, own=source)
             placed.append((photo, target_dir, destination))
             if destination == source:
@@ -293,12 +297,13 @@ class FolderOrganizer:
             or strategy is OrganizationStrategy.CULL_REJECTED
             or strategy is OrganizationStrategy.RENAME_BY_DATE
             or strategy is OrganizationStrategy.BY_DAY
+            or strategy is OrganizationStrategy.BY_PAGE
         ):
             return {photo.photo_id for photo in ordered}
 
         by_folder: dict[str, list[PhotoItem]] = {}
         for photo in ordered:
-            folder = self._target_folder(photo, strategy, titles)
+            folder = self._target_folder(photo, strategy, titles, options)
             if folder is not None:
                 by_folder.setdefault(folder, []).append(photo)
 
@@ -327,7 +332,8 @@ class FolderOrganizer:
         return sum(
             1
             for p in ordered
-            if self._target_folder(p, strategy, titles) is not None and p.photo_id not in allowed
+            if self._target_folder(p, strategy, titles, options) is not None
+            and p.photo_id not in allowed
         )
 
     def _target_folder(
@@ -335,12 +341,15 @@ class FolderOrganizer:
         photo: PhotoItem,
         strategy: OrganizationStrategy,
         titles: dict[str, str],
+        options: OrganizeOptions,
     ) -> str | None:
         """Return the destination folder name, ``""`` for the root or ``None``.
 
         ``None`` means the strategy does not apply to this photo.
         """
         match strategy:
+            case OrganizationStrategy.BY_PAGE:
+                return options.page_folders.get(photo.photo_id)
             case OrganizationStrategy.CULL_REJECTED:
                 if photo.is_selected:
                     top = photo.rel_path.split("/", 1)[0]

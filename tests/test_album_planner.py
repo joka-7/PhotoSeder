@@ -1,0 +1,121 @@
+"""Album goal: pages x photos per page, fit status and suggestions."""
+
+from __future__ import annotations
+
+import pytest
+
+from photoseder.orchestrator.pipeline import Pipeline
+from photoseder.services.album_planner import AlbumGoal, FitStatus, assess
+
+
+def test_goal_target_and_validation() -> None:
+    # Arrange / Act
+    goal = AlbumGoal(pages=20, photos_per_page=3)
+
+    # Assert
+    assert goal.target_photos == 60
+    assert AlbumGoal.from_dict(goal.to_dict()) == goal
+    assert AlbumGoal.from_dict({}) is None
+    with pytest.raises(ValueError):
+        AlbumGoal(0, 2)
+    with pytest.raises(ValueError):
+        AlbumGoal(10, 5)
+
+
+def test_assess_status_has_a_page_of_slack() -> None:
+    # Arrange
+    goal = AlbumGoal(10, 2)  # target 20, slack 2
+
+    # Act / Assert
+    assert assess(17, goal, 9).status is FitStatus.SHORT
+    assert assess(18, goal, 9).status is FitStatus.FIT
+    assert assess(22, goal, 11).status is FitStatus.FIT
+    assert assess(23, goal, 12).status is FitStatus.OVER
+    assert assess(23, goal, 12).difference == 3
+
+
+def test_goal_and_title_persist(pipeline: Pipeline) -> None:
+    # Arrange
+    pipeline.set_album_title("  טיול סתיו  ")
+    pipeline.set_album_goal(5, 2)
+
+    # Act
+    reopened = Pipeline(pipeline.root)
+
+    # Assert
+    assert reopened.album_title == "טיול סתיו"
+    assert reopened.album_goal == AlbumGoal(5, 2)
+    reopened.clear_album_goal()
+    assert reopened.album_goal is None and reopened.album_fit() is None
+
+
+def test_fit_removes_weakest_and_never_unpins(pipeline: Pipeline) -> None:
+    # Arrange: ask for far fewer photos than are kept; pin the best one.
+    keepers = pipeline.keepers()
+    pinned = max(keepers, key=lambda p: p.metrics.overall_score)
+    pipeline.set_selected(pinned.photo_id, True)
+    pipeline.set_album_goal(1, 2)
+    before = len(pipeline.keepers())
+
+    # Act
+    changed = pipeline.fit_to_goal()
+
+    # Assert
+    after = pipeline.keepers()
+    assert before > 2 and len(after) == 2
+    assert pinned.photo_id in {p.photo_id for p in after}
+    assert pinned.photo_id not in changed
+    assert pipeline.album_fit().status is FitStatus.FIT  # type: ignore[union-attr]
+
+
+def test_fit_adds_best_rejected_and_can_be_undone(pipeline: Pipeline) -> None:
+    # Arrange: goal larger than the keepers.
+    before = {p.photo_id for p in pipeline.keepers()}
+    pipeline.set_album_goal(len(before) + 3, 1)
+    additions, removals = pipeline.fit_suggestions()
+
+    # Act
+    changed = pipeline.fit_to_goal()
+
+    # Assert
+    assert removals == [] and additions
+    assert set(changed) == {p.photo_id for p in additions}
+    assert {p.photo_id for p in pipeline.keepers()} == before | set(changed)
+    pipeline.release_selection(changed)
+    assert {p.photo_id for p in pipeline.keepers()} == before
+
+
+def test_estimated_pages_matches_generated_album(pipeline: Pipeline) -> None:
+    # Arrange
+    estimate = pipeline.estimated_pages(3)
+
+    # Act
+    pages = pipeline.generate_album(max_photos_per_page=3)
+
+    # Assert
+    assert estimate == len(pages) > 0
+
+
+def test_panorama_gets_its_own_page(pipeline: Pipeline) -> None:
+    # Arrange: make one kept photo a panorama.
+    from photoseder.services.layout_planner import SmartLayoutPlanner
+
+    photo = pipeline.keepers()[0]
+    photo.width, photo.height = 3000, 1000
+
+    # Act
+    pages = pipeline.generate_album(max_photos_per_page=4)
+
+    # Assert
+    assert SmartLayoutPlanner.is_hero(photo, pipeline.state.config)
+    page = next(p for p in pages if photo.photo_id in p.photo_ids)
+    assert page.photo_ids == [photo.photo_id]
+
+
+def test_pages_per_event_adds_up_to_the_estimate(pipeline: Pipeline) -> None:
+    # Arrange / Act
+    per_event = pipeline.pages_per_event(2)
+
+    # Assert
+    assert set(per_event) == {c.cluster_id for c in pipeline.state.clusters}
+    assert sum(per_event.values()) == pipeline.estimated_pages(2)

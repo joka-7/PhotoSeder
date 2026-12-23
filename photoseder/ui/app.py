@@ -56,10 +56,14 @@ from photoseder.orchestrator.pipeline import (  # noqa: E402
     DEFAULT_ALBUM_FILENAME,
     Pipeline,
 )
+from photoseder.services.album_planner import (  # noqa: E402
+    MAX_ALBUM_PAGES,
+    FitStatus,
+)
 from photoseder.services.folder_picker import pick_folder  # noqa: E402
 from photoseder.services.folders import list_photo_folders  # noqa: E402
 from photoseder.services.interfaces import ExportOptions  # noqa: E402
-from photoseder.services.labels import event_label  # noqa: E402
+from photoseder.services.labels import album_file_name, event_label  # noqa: E402
 from photoseder.services.layout_planner import (  # noqa: E402
     MAX_PHOTOS_PER_PAGE,
     compatible_templates,
@@ -111,6 +115,7 @@ STRATEGY_KEYS: dict[OrganizationStrategy, str] = {
     OrganizationStrategy.BY_EVENT: "st_event",
     OrganizationStrategy.BY_SCENE: "st_scene",
     OrganizationStrategy.BEST_OF_HEROES: "st_best",
+    OrganizationStrategy.BY_PAGE: "st_page",
     OrganizationStrategy.RENAME_BY_DATE: "st_rename",
 }
 
@@ -757,6 +762,16 @@ def render_photo_card(photo: PhotoItem) -> None:
             width="stretch",
         )
 
+        if photo.is_selected and not photo.selection_locked:
+            st.button(
+                t("pin_btn"),
+                key=f"pin_{photo.photo_id}",
+                on_click=on_toggle_selected,
+                args=(photo.photo_id, True),
+                help=t("pin_help"),
+                width="stretch",
+            )
+
         if (
             not photo.is_selected
             and photo.burst_id is not None
@@ -1032,6 +1047,14 @@ def organize_options(strategy: OrganizationStrategy) -> OrganizeOptions:
     )
     if cull:
         return OrganizeOptions(include_companions=companions)
+    if strategy is OrganizationStrategy.BY_PAGE:
+        numbered = st.checkbox(
+            t("page_numbering"),
+            value=True,
+            key="organize_page_numbering",
+            help=t("page_numbering_help"),
+        )
+        return OrganizeOptions(include_companions=companions, number_in_page=numbered)
     max_per_folder: int | None = None
     if not renaming and strategy is not OrganizationStrategy.BY_DAY:
         limit_cols = st.columns([3, 2])
@@ -1087,6 +1110,8 @@ def render_organize_tab(pipe: Pipeline) -> None:
         right.caption(t("mode_safe"))
 
     options = organize_options(strategy)
+    if strategy is OrganizationStrategy.BY_PAGE and not pipe.state.pages:
+        st.warning(t("no_album_pages"))
     if options.max_per_folder is not None:
         skipped = pipe.skipped_by_limit(strategy, options)
         if skipped:
@@ -1197,6 +1222,130 @@ def render_organize_tab(pipe: Pipeline) -> None:
 
 
 # -------------------------------------------------------------- tab 3: album
+
+
+def progress_steps(pipe: Pipeline) -> list[tuple[str, bool]]:
+    """The guided steps with their done state, in the order a user takes them."""
+    fit = pipe.album_fit()
+    return [
+        ("prog_scan", bool(pipe.state.photos)),
+        ("prog_name", bool(pipe.album_title)),
+        ("prog_plan", pipe.album_goal is not None),
+        ("prog_fit", fit is not None and fit.status is FitStatus.FIT),
+        ("prog_album", bool(pipe.state.pages)),
+        ("prog_export", bool(st.session_state.get("export_path"))),
+    ]
+
+
+NEXT_STEP_KEYS = ("", "next_name", "next_plan", "next_fit", "next_album", "next_export")
+
+
+def render_progress(pipe: Pipeline) -> None:
+    """A strip of status pills and a hint for the next step."""
+    steps = progress_steps(pipe)
+    pills = " ".join(pill_html(t(key), "ok" if done else "warn") for key, done in steps)
+    st.markdown(f'<div class="ps-intro">{pills}</div>', unsafe_allow_html=True)
+    pending = next((index for index, (_, done) in enumerate(steps) if not done), None)
+    st.caption(t("next_done") if pending is None else t(NEXT_STEP_KEYS[pending]))
+
+
+def render_goal_banner(pipe: Pipeline) -> None:
+    """One line with the plan and how many photos are kept (shown in the cull tab)."""
+    goal = pipe.album_goal
+    if goal is None:
+        return
+    st.caption(
+        t(
+            "goal_banner",
+            kept=len(pipe.keepers()),
+            target=goal.target_photos,
+            pages=goal.pages,
+            per=goal.photos_per_page,
+        )
+    )
+
+
+def render_plan_tab(pipe: Pipeline) -> None:
+    """Tab 0: album name, size goal and help to reach it."""
+    intro(t("plan_intro"))
+    key = f"plan_{pipe.root}"
+    goal = pipe.album_goal
+    name = st.text_input(
+        t("plan_name"), value=pipe.album_title, key=f"{key}_name", help=t("plan_name_help")
+    )
+    if name.strip() != pipe.album_title:
+        pipe.set_album_title(name)
+        st.session_state["export_title"] = pipe.album_title or t("default_title")
+        st.session_state["export_filename"] = album_file_name(pipe.album_title)
+    left, right = st.columns(2)
+    pages = left.number_input(
+        t("plan_pages"), 1, MAX_ALBUM_PAGES, goal.pages if goal else 20, key=f"{key}_pages"
+    )
+    per_page = right.slider(
+        t("plan_per_page"),
+        1,
+        MAX_PHOTOS_PER_PAGE,
+        goal.photos_per_page if goal else 2,
+        key=f"{key}_per",
+    )
+    if st.button(t("plan_save"), type="primary"):
+        saved = pipe.set_album_goal(int(pages), int(per_page))
+        flash(t("plan_saved", pages=saved.pages, per=saved.photos_per_page))
+        st.rerun()
+
+    fit = pipe.album_fit()
+    if fit is None:
+        st.info(t("plan_none"))
+        return
+    st.markdown(
+        kpi_html(
+            [
+                (t("plan_needed"), fit.target, "", ""),
+                (t("plan_kept"), fit.selected, "", ""),
+                (t("plan_pages_now"), fit.estimated_pages, "", ""),
+            ],
+            columns=3,
+        ),
+        unsafe_allow_html=True,
+    )
+    match fit.status:
+        case FitStatus.FIT:
+            st.success(t("fit_fit"))
+        case FitStatus.SHORT:
+            st.warning(t("fit_short", n=-fit.difference))
+        case FitStatus.OVER:
+            st.warning(t("fit_over", n=fit.difference))
+    additions, removals = pipe.fit_suggestions()
+    chosen = additions or removals
+    if chosen and fit.status is not FitStatus.FIT:
+        label = t("fit_add_btn" if additions else "fit_remove_btn", n=len(chosen))
+        with st.expander(t("fit_preview")):
+            st.markdown("\n".join(f"- {ltr(p.rel_path)}" for p in chosen), unsafe_allow_html=True)
+        st.caption(t("fit_note"))
+        if st.button(label, key=f"{key}_fit"):
+            st.session_state["fit_undo"] = pipe.fit_to_goal()
+            flash(t("fit_done", n=len(st.session_state["fit_undo"])))
+            st.rerun()
+    clusters = [c for c in pipe.state.clusters if pipe.keepers(c.cluster_id)]
+    event_pages = pipe.pages_per_event(pipe.album_goal.photos_per_page if pipe.album_goal else 2)
+    st.dataframe(
+        [
+            {
+                t("col_chapter"): event_label(c.title, lang()),
+                t("col_keepers"): len(pipe.keepers(c.cluster_id)),
+                t("col_pages"): event_pages[c.cluster_id],
+            }
+            for c in clusters
+        ],
+        hide_index=True,
+        width="stretch",
+    )
+    undo = st.session_state.get("fit_undo")
+    if undo and st.button(t("fit_undo"), key=f"{key}_undo"):
+        pipe.release_selection(undo)
+        st.session_state["fit_undo"] = []
+        flash(t("fit_undone", n=len(undo)))
+        st.rerun()
 
 
 def render_album_tab(pipe: Pipeline) -> None:
@@ -1543,14 +1692,18 @@ def render_export_section(pipe: Pipeline) -> None:
     """Export settings and the print-ready HTML export button."""
     st.subheader(t("export_header"))
     cols = st.columns([2, 2, 2])
-    cols[0].text_input(t("album_title"), value=t("default_title"), key="export_title")
+    cols[0].text_input(
+        t("album_title"), value=pipe.album_title or t("default_title"), key="export_title"
+    )
     cols[1].selectbox(
         t("page_format"),
         [size.value for size in PageSize],
         format_func=lambda value: t(f"size_{value}"),
         key=lk("export_page_size"),
     )
-    cols[2].text_input(t("file_name"), value=DEFAULT_ALBUM_FILENAME, key="export_filename")
+    cols[2].text_input(
+        t("file_name"), value=album_file_name(pipe.album_title), key="export_filename"
+    )
     toggles = st.columns(3)
     toggles[0].checkbox(t("embed"), value=True, key="export_embed", help=t("embed_help"))
     toggles[1].checkbox(t("crop"), value=True, key="export_crop", help=t("crop_help"))
@@ -1609,6 +1762,8 @@ def render_welcome() -> None:
         steps_html([(t(f"step{n}_t"), t(f"step{n}_d")) for n in range(1, 5)]),
         unsafe_allow_html=True,
     )
+    with st.expander(t("gphotos_title")):
+        st.markdown(t("gphotos"))
     with st.expander(t("guide_title")):
         st.markdown(t("guide"))
 
@@ -1635,8 +1790,10 @@ def main() -> None:
             st.write(pipe.state.unreadable)
         return
 
-    cull, organize, album, studio, guide = st.tabs(
+    render_progress(pipe)
+    plan, cull, organize, album, studio, guide = st.tabs(
         [
+            t("tab_plan"),
             t("tab_cull"),
             t("tab_organize"),
             t("tab_album"),
@@ -1644,7 +1801,10 @@ def main() -> None:
             t("tab_guide"),
         ]
     )
+    with plan:
+        render_plan_tab(pipe)
     with cull:
+        render_goal_banner(pipe)
         render_cull_tab(pipe)
     with organize:
         render_organize_tab(pipe)

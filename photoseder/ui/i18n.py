@@ -297,6 +297,15 @@ EN: dict[str, str] = {
     "st_event_help": (
         "One folder per event, named like `2026-10-15_Morning`. Only kept photos are moved."
     ),
+    "st_page": "Sort into folders by album page",
+    "st_page_help": (
+        "One folder per album page, `Album_Pages/Page_01`, `Page_02` and so on, holding the photos "
+        "of that page. Build the album first (tab 3). Handy for sending a page at a time to a "
+        "designer or a print shop."
+    ),
+    "page_numbering": "Number the files in page order",
+    "page_numbering_help": "Adds 01_, 02_ ... in front of each name so the folder lists the photos as on the page.",
+    "no_album_pages": "The album has no pages yet. Build it in tab 3 first.",
     "st_scene": "Sort into folders by type",
     "st_scene_help": (
         "Folders `Landscapes`, `Portraits`, `Groups` and `General`. Only kept photos are moved."
@@ -510,6 +519,70 @@ EN: dict[str, str] = {
     "size_a4_landscape": "A4 landscape (297 x 210 mm)",
     "size_square": "Square (210 x 210 mm)",
     # --------------------------------------------------------------- guide
+    # ---------------------------------------------------------------- plan
+    "tab_plan": "Plan your album",
+    "pin_btn": "Pin",
+    "pin_help": "Keep this photo by hand: it is never dropped automatically, even when the album is trimmed to size.",
+    "plan_intro": (
+        "Start here. Give the album a name and decide how big it is: how many pages and how many "
+        "photos on each page. PhotoSeder then tells you how many photos to keep and helps you "
+        "get to that number."
+    ),
+    "plan_name": "Album name",
+    "plan_name_help": "Shown on the cover and used in the file names.",
+    "plan_pages": "Number of pages",
+    "plan_per_page": "Photos per page",
+    "plan_save": "Save the plan",
+    "plan_saved": "The plan was saved: {pages} pages, about {per} photos on each.",
+    "plan_needed": "Photos needed",
+    "plan_kept": "Kept now",
+    "plan_pages_now": "Pages they would fill",
+    "plan_none": "No plan yet. Choose the size above and save it.",
+    "fit_short": "{n} photos short. Bring back the best of the rejected ones, or keep more by hand.",
+    "fit_fit": "The number of kept photos fits your plan.",
+    "fit_over": "{n} photos too many. Drop the weakest ones, or add pages to the plan.",
+    "fit_add_btn": "Bring back the {n} best photos",
+    "fit_remove_btn": "Drop the {n} weakest photos",
+    "fit_preview": "These photos would change:",
+    "fit_done": "{n} photos were changed to match the plan.",
+    "fit_undo": "Undo that change",
+    "fit_undone": "Back to the automatic choice for {n} photos.",
+    "fit_note": "A photo you kept by hand is pinned: it is never dropped automatically.",
+    "goal_banner": "Plan: {kept} of {target} photos kept ({pages} pages, {per} per page).",
+    "progress_title": "Your progress",
+    "prog_scan": "Scanned",
+    "prog_name": "Named",
+    "prog_plan": "Planned",
+    "prog_fit": "Count fits",
+    "prog_album": "Album built",
+    "prog_export": "Exported",
+    "next_name": "Next: give the album a name in the Plan tab.",
+    "next_plan": "Next: choose the number of pages and photos per page in the Plan tab.",
+    "next_fit": "Next: adjust the kept photos to your plan (Plan tab or the cull tab).",
+    "next_album": "Next: build the album in tab 3.",
+    "next_export": "Next: export the album in tab 4.",
+    "next_done": "All steps are done. You can still change anything.",
+    "gphotos_title": "Getting your photos out of Google Photos",
+    "gphotos": """
+Google keeps your photos online; PhotoSeder works on a folder on this computer. The official way
+to get everything is **Google Takeout**:
+
+1. Open `takeout.google.com` and sign in.
+2. Press **Deselect all**, then scroll to **Google Photos** and tick it. Use *All photo albums
+   included* to choose only some albums.
+3. Press **Next step**. Choose **Send download link via email**, **Export once**, the **.zip**
+   type, and the biggest file size, so you get fewer files.
+4. Press **Create export**. Preparing it can take from a few minutes to a few days; Google emails
+   you when it is ready.
+5. Download every zip file and **unzip them all into one new folder**.
+6. Open PhotoSeder, press **Choose a folder…** and pick that folder.
+
+For one small album, open the album in Google Photos, press the three dots and choose
+**Download all**.
+
+Good to know: the export has small side files (.json) next to the photos; PhotoSeder ignores them.
+Some edited photos may lack their capture date, so look at the day folders once.
+""",
     "guide_title": "Guide",
     "guide": """
 ### The idea
@@ -523,6 +596,13 @@ Everything stays on your computer.
 With hundreds of photos from several days, start with **Step 0** in tab 2: *sort into day folders*
 (turn on renaming so each file gets a clear date-and-time name). Then use **Work folder by folder** in the
 sidebar: open one day at a time, scan and cull it, organize it, and press *Next*.
+
+### Planning an album
+
+Start in the **Plan your album** tab: name the album, choose how many pages it has and how many photos
+go on each page. PhotoSeder shows how many photos you need and how many you have kept, and can bring
+back the best rejected photos or drop the weakest ones. Press **Pin** on a photo you must keep.
+When the album is built, *Sort into folders by album page* gives every page its own folder.
 
 ### The four steps
 
@@ -889,6 +969,14 @@ HE: dict[str, str] = {
     ),
     "st_event": "מיון לתיקיות לפי אירוע ותאריך",
     "st_event_help": "תיקייה אחת לכל אירוע, עם שם כמו `2026-10-15_Morning`. מועברות רק תמונות שנבחרו.",
+    "st_page": "מיון לתיקיות לפי עמוד באלבום",
+    "st_page_help": (
+        "תיקייה לכל עמוד באלבום, `Album_Pages/Page_01`, `Page_02` וכן הלאה, ובה התמונות של אותו "
+        "עמוד. קודם בונים את האלבום (לשונית 3). נוח לשלוח עמוד אחד בכל פעם למעצב או לבית דפוס."
+    ),
+    "page_numbering": "מספור הקבצים לפי סדר העמוד",
+    "page_numbering_help": "מוסיף 01_, 02_ ... לפני כל שם, כך שהתיקייה מציגה את התמונות כמו בעמוד.",
+    "no_album_pages": "עוד אין עמודים באלבום. קודם בונים אותו בלשונית 3.",
     "st_scene": "מיון לתיקיות לפי סוג",
     "st_scene_help": "תיקיות `Landscapes`, `Portraits`, `Groups` ו־`General`. מועברות רק תמונות שנבחרו.",
     "st_best": "איסוף התמונות הטובות ביותר",
@@ -1096,6 +1184,68 @@ HE: dict[str, str] = {
     "size_a4_landscape": "A4 לרוחב (297 x 210 מ״מ)",
     "size_square": "מרובע (210 x 210 מ״מ)",
     # --------------------------------------------------------------- guide
+    # ---------------------------------------------------------------- plan
+    "tab_plan": "תכנון האלבום",
+    "pin_btn": "נעילה",
+    "pin_help": "משאיר את התמונה ידנית: היא לא תיפול אוטומטית, גם כשמקצרים את האלבום לגודל שבחרתם.",
+    "plan_intro": (
+        "מתחילים כאן. נותנים שם לאלבום ומחליטים כמה גדול הוא יהיה: כמה עמודים וכמה תמונות "
+        "בכל עמוד. אחרי זה PhotoSeder אומר לכם כמה תמונות כדאי להשאיר, ועוזר להגיע למספר הזה."
+    ),
+    "plan_name": "שם האלבום",
+    "plan_name_help": "יופיע על השער ובשמות הקבצים.",
+    "plan_pages": "מספר עמודים",
+    "plan_per_page": "תמונות בעמוד",
+    "plan_save": "שמירת התכנון",
+    "plan_saved": "התכנון נשמר: {pages} עמודים, בערך {per} תמונות בכל אחד.",
+    "plan_needed": "תמונות שצריך",
+    "plan_kept": "נשארו עכשיו",
+    "plan_pages_now": "עמודים שהן ימלאו",
+    "plan_none": "עוד אין תכנון. בחרו למעלה את הגודל ושמרו.",
+    "fit_short": "חסרות {n} תמונות. אפשר להחזיר את הטובות מבין הדחויות, או לבחור עוד ידנית.",
+    "fit_fit": "מספר התמונות שנשארו מתאים לתכנון.",
+    "fit_over": "יש {n} תמונות יותר מדי. אפשר להוריד את החלשות, או להוסיף עמודים לתכנון.",
+    "fit_add_btn": "החזרת {n} התמונות הטובות ביותר",
+    "fit_remove_btn": "הורדת {n} התמונות החלשות ביותר",
+    "fit_preview": "התמונות האלה ישתנו:",
+    "fit_done": "{n} תמונות שונו כדי להתאים לתכנון.",
+    "fit_undo": "ביטול השינוי",
+    "fit_undone": "{n} תמונות חזרו לבחירה האוטומטית.",
+    "fit_note": "תמונה ששמרתם ידנית נעולה: היא לא תיפול אוטומטית.",
+    "goal_banner": "תכנון: נשארו {kept} מתוך {target} תמונות ({pages} עמודים, {per} בעמוד).",
+    "progress_title": "ההתקדמות שלכם",
+    "prog_scan": "נסרק",
+    "prog_name": "יש שם",
+    "prog_plan": "יש תכנון",
+    "prog_fit": "הכמות מתאימה",
+    "prog_album": "האלבום נבנה",
+    "prog_export": "יוצא",
+    "next_name": "הצעד הבא: לתת שם לאלבום בלשונית התכנון.",
+    "next_plan": "הצעד הבא: לבחור בלשונית התכנון כמה עמודים וכמה תמונות בעמוד.",
+    "next_fit": "הצעד הבא: להתאים את התמונות שנשארו לתכנון (בלשונית התכנון או בניפוי).",
+    "next_album": "הצעד הבא: לבנות את האלבום בלשונית 3.",
+    "next_export": "הצעד הבא: לייצא את האלבום בלשונית 4.",
+    "next_done": "כל השלבים הושלמו. אפשר עדיין לשנות הכול.",
+    "gphotos_title": "איך מוציאים את התמונות מגוגל תמונות",
+    "gphotos": """
+גוגל שומרת את התמונות באינטרנט, ו־PhotoSeder עובד על תיקייה במחשב הזה. הדרך הרשמית להוציא
+הכול היא **Google Takeout**:
+
+1. נכנסים ל־`takeout.google.com` ומתחברים.
+2. לוחצים **ביטול הבחירה בהכול**, גוללים אל **Google Photos** ומסמנים אותו. דרך *כל האלבומים
+   כלולים* אפשר לבחור רק חלק מהאלבומים.
+3. לוחצים **השלב הבא**. בוחרים **שליחת קישור להורדה באימייל**, **ייצוא חד־פעמי**, סוג
+   **zip.** והגודל הגדול ביותר, כדי לקבל פחות קבצים.
+4. לוחצים **יצירת ייצוא**. ההכנה לוקחת בין כמה דקות לכמה ימים, וגוגל שולחת מייל כשהיא מוכנה.
+5. מורידים את כל קבצי ה־zip ו**פותחים את כולם לתיקייה חדשה אחת**.
+6. פותחים את PhotoSeder, לוחצים **בחירת תיקייה…** ובוחרים את התיקייה הזאת.
+
+לאלבום קטן אחד: פותחים אותו בגוגל תמונות, לוחצים על שלוש הנקודות ובוחרים
+**הורדת הכול**.
+
+טוב לדעת: בייצוא יש קבצי עזר קטנים (json.) ליד התמונות, ו־PhotoSeder מתעלם מהם. בחלק
+מהתמונות שנערכו חסר תאריך צילום, ולכן כדאי להציץ פעם אחת בתיקיות הימים.
+""",
     "guide_title": "הסבר",
     "guide": """
 ### הרעיון
@@ -1109,6 +1259,13 @@ HE: dict[str, str] = {
 כשיש מאות תמונות מכמה ימים, מתחילים ב**שלב 0** בלשונית 2: *מיון לתיקיות לפי ימים*
 (הפעילו שינוי שמות כדי שכל קובץ יקבל שם ברור של תאריך ושעה). אחר כך משתמשים ב**עבודה תיקייה אחרי תיקייה**
 בסרגל הצד: פותחים יום אחד בכל פעם, סורקים וממיינים אותו, מסדרים אותו ולוחצים על *הבאה*.
+
+### תכנון אלבום
+
+מתחילים בלשונית **תכנון האלבום**: נותנים שם, ובוחרים כמה עמודים יהיו וכמה תמונות בכל עמוד.
+PhotoSeder מראה כמה תמונות צריך וכמה נשארו, ויכול להחזיר את הטובות מבין הדחויות או להוריד את
+החלשות. תמונה שחייבת להישאר אפשר לנעול בלחיצה על **נעילה**. אחרי שהאלבום נבנה, המיון
+*לתיקיות לפי עמוד באלבום* נותן לכל עמוד תיקייה משלו.
 
 ### ארבעת השלבים
 
