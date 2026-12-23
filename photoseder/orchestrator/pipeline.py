@@ -27,6 +27,7 @@ Consistency rules enforced here:
 
 from __future__ import annotations
 
+import dataclasses
 import os
 from collections import Counter
 from collections.abc import Callable, Sequence
@@ -86,6 +87,7 @@ from photoseder.services.xmp_writer import XmpSidecarWriter
 
 DEFAULT_ALBUM_FILENAME = "PhotoSeder_Album.html"
 DEFAULT_PORTABLE_FOLDER = "PhotoSeder_Album_Portable"
+PAGE_FOLDERS_DIR = "Album_Pages"
 MANUAL_REJECTION_REASON = "Rejected manually"
 
 
@@ -508,6 +510,31 @@ class Pipeline:
 
     # ---------------------------------------------------------- organization
 
+    def page_folder_options(self, options: OrganizeOptions | None = None) -> OrganizeOptions:
+        """Options for the ``BY_PAGE`` strategy, filled in from the album.
+
+        Every photo on an album page gets ``Album_Pages/Page_NN`` as its folder
+        and its position on that page (for the ``NN_`` file-name prefix).
+        """
+        base = options or OrganizeOptions()
+        pages = self._state.pages
+        width = max(2, len(str(len(pages))))
+        folders: dict[str, str] = {}
+        positions: dict[str, int] = {}
+        for number, page in enumerate(pages, start=1):
+            for position, photo_id in enumerate(page.photo_ids, start=1):
+                folders[photo_id] = f"{PAGE_FOLDERS_DIR}/Page_{number:0{width}d}"
+                positions[photo_id] = position
+        return dataclasses.replace(base, page_folders=folders, page_positions=positions)
+
+    def _organize_options(
+        self, strategy: OrganizationStrategy, options: OrganizeOptions | None
+    ) -> OrganizeOptions | None:
+        """Add the album's page folders when the strategy needs them."""
+        if strategy is OrganizationStrategy.BY_PAGE:
+            return self.page_folder_options(options)
+        return options
+
     def preview_organization(
         self,
         strategy: OrganizationStrategy,
@@ -520,7 +547,7 @@ class Pipeline:
             self._state.clusters,
             strategy,
             mode,
-            options,
+            self._organize_options(strategy, options),
             dry_run=True,
         )
         return batch.transactions
@@ -528,7 +555,10 @@ class Pipeline:
     def skipped_by_limit(self, strategy: OrganizationStrategy, options: OrganizeOptions) -> int:
         """Photos that ``max_per_folder`` would leave out of a strategy."""
         return self._organizer.skipped_by_limit(
-            list(self._state.photos.values()), self._state.clusters, strategy, options
+            list(self._state.photos.values()),
+            self._state.clusters,
+            strategy,
+            self._organize_options(strategy, options) or options,
         )
 
     def execute_organization(
@@ -539,7 +569,11 @@ class Pipeline:
     ) -> OperationBatch:
         """Execute a strategy and track moved files in the state."""
         batch = self._organizer.organize(
-            list(self._state.photos.values()), self._state.clusters, strategy, mode, options
+            list(self._state.photos.values()),
+            self._state.clusters,
+            strategy,
+            mode,
+            self._organize_options(strategy, options),
         )
         for transaction in batch.transactions:
             if transaction.executed and transaction.mode is FileActionMode.MOVE:

@@ -558,12 +558,22 @@ class OrganizeOptions:
             stem as a photo follow it (and are renamed along with it); with
             ``BY_EVENT`` and ``BY_DAY`` other videos and RAW files are placed by
             their file timestamp. They are journaled, so undo returns them too.
+        number_in_page: ``BY_PAGE`` only: prefix every file name with its position
+            on the page (``01_``, ``02_``...), so a folder lists the photos in page order.
+        page_folders: ``BY_PAGE`` only: ``photo_id -> folder`` (relative to the
+            project) for every photo that is on an album page. Filled in by the
+            pipeline from the album.
+        page_positions: ``BY_PAGE`` only: ``photo_id -> 1-based position on its
+            page``; used for the ``NN_`` prefix.
     """
 
     max_per_folder: int | None = None
     rename_by_date: bool = False
     keep_original_name: bool = False
     include_companions: bool = False
+    number_in_page: bool = False
+    page_folders: dict[str, str] = field(default_factory=dict)
+    page_positions: dict[str, int] = field(default_factory=dict)
 
 
 @dataclass(slots=True)

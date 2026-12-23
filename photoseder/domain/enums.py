@@ -77,6 +77,7 @@ class OrganizationStrategy(StrEnum):
     BY_EVENT = "by_event"
     BY_SCENE = "by_scene"
     BEST_OF_HEROES = "best_of_heroes"
+    BY_PAGE = "by_page"
     RENAME_BY_DATE = "rename_by_date"
 
 

@@ -297,6 +297,15 @@ EN: dict[str, str] = {
     "st_event_help": (
         "One folder per event, named like `2026-10-15_Morning`. Only kept photos are moved."
     ),
+    "st_page": "Sort into folders by album page",
+    "st_page_help": (
+        "One folder per album page, `Album_Pages/Page_01`, `Page_02` and so on, holding the photos "
+        "of that page. Build the album first (tab 3). Handy for sending a page at a time to a "
+        "designer or a print shop."
+    ),
+    "page_numbering": "Number the files in page order",
+    "page_numbering_help": "Adds 01_, 02_ ... in front of each name so the folder lists the photos as on the page.",
+    "no_album_pages": "The album has no pages yet. Build it in tab 3 first.",
     "st_scene": "Sort into folders by type",
     "st_scene_help": (
         "Folders `Landscapes`, `Portraits`, `Groups` and `General`. Only kept photos are moved."
@@ -951,6 +960,14 @@ HE: dict[str, str] = {
     ),
     "st_event": "מיון לתיקיות לפי אירוע ותאריך",
     "st_event_help": "תיקייה אחת לכל אירוע, עם שם כמו `2026-10-15_Morning`. מועברות רק תמונות שנבחרו.",
+    "st_page": "מיון לתיקיות לפי עמוד באלבום",
+    "st_page_help": (
+        "תיקייה לכל עמוד באלבום, `Album_Pages/Page_01`, `Page_02` וכן הלאה, ובה התמונות של אותו "
+        "עמוד. קודם בונים את האלבום (לשונית 3). נוח לשלוח עמוד אחד בכל פעם למעצב או לבית דפוס."
+    ),
+    "page_numbering": "מספור הקבצים לפי סדר העמוד",
+    "page_numbering_help": "מוסיף 01_, 02_ ... לפני כל שם, כך שהתיקייה מציגה את התמונות כמו בעמוד.",
+    "no_album_pages": "עוד אין עמודים באלבום. קודם בונים אותו בלשונית 3.",
     "st_scene": "מיון לתיקיות לפי סוג",
     "st_scene_help": "תיקיות `Landscapes`, `Portraits`, `Groups` ו־`General`. מועברות רק תמונות שנבחרו.",
     "st_best": "איסוף התמונות הטובות ביותר",

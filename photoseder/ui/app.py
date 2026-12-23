@@ -115,6 +115,7 @@ STRATEGY_KEYS: dict[OrganizationStrategy, str] = {
     OrganizationStrategy.BY_EVENT: "st_event",
     OrganizationStrategy.BY_SCENE: "st_scene",
     OrganizationStrategy.BEST_OF_HEROES: "st_best",
+    OrganizationStrategy.BY_PAGE: "st_page",
     OrganizationStrategy.RENAME_BY_DATE: "st_rename",
 }
 
@@ -1036,6 +1037,14 @@ def organize_options(strategy: OrganizationStrategy) -> OrganizeOptions:
     )
     if cull:
         return OrganizeOptions(include_companions=companions)
+    if strategy is OrganizationStrategy.BY_PAGE:
+        numbered = st.checkbox(
+            t("page_numbering"),
+            value=True,
+            key="organize_page_numbering",
+            help=t("page_numbering_help"),
+        )
+        return OrganizeOptions(include_companions=companions, number_in_page=numbered)
     max_per_folder: int | None = None
     if not renaming and strategy is not OrganizationStrategy.BY_DAY:
         limit_cols = st.columns([3, 2])
@@ -1091,6 +1100,8 @@ def render_organize_tab(pipe: Pipeline) -> None:
         right.caption(t("mode_safe"))
 
     options = organize_options(strategy)
+    if strategy is OrganizationStrategy.BY_PAGE and not pipe.state.pages:
+        st.warning(t("no_album_pages"))
     if options.max_per_folder is not None:
         skipped = pipe.skipped_by_limit(strategy, options)
         if skipped:
