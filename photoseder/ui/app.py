@@ -27,6 +27,7 @@ import dataclasses
 import html
 import re
 import sys
+from datetime import date
 from pathlib import Path
 
 import streamlit as st
@@ -54,16 +55,18 @@ from photoseder.domain.models import (  # noqa: E402
 )
 from photoseder.orchestrator.pipeline import (  # noqa: E402
     DEFAULT_ALBUM_FILENAME,
+    GroupBy,
     Pipeline,
 )
 from photoseder.services.album_planner import (  # noqa: E402
     MAX_ALBUM_PAGES,
+    AlbumFit,
     FitStatus,
 )
 from photoseder.services.folder_picker import pick_folder  # noqa: E402
 from photoseder.services.folders import list_photo_folders  # noqa: E402
 from photoseder.services.interfaces import ExportOptions  # noqa: E402
-from photoseder.services.labels import album_file_name, event_label  # noqa: E402
+from photoseder.services.labels import album_file_name, day_label, event_label  # noqa: E402
 from photoseder.services.layout_planner import (  # noqa: E402
     MAX_PHOTOS_PER_PAGE,
     compatible_templates,
@@ -1107,6 +1110,73 @@ def organize_options(strategy: OrganizationStrategy) -> OrganizeOptions:
     )
 
 
+def render_rename_section(pipe: Pipeline) -> None:
+    """Rename photos: one by one, or a whole group with a name and a running number."""
+    st.subheader(t("rename_header"))
+    st.caption(t("rename_text"))
+    mode = st.radio(
+        t("rename_mode"),
+        ["one", "many"],
+        format_func=lambda value: t(f"rename_mode_{value}"),
+        horizontal=True,
+        key=lk("rename_mode"),
+    )
+    if mode == "one":
+        photos = sorted(pipe.state.photos.values(), key=lambda p: (p.captured_at, p.rel_path))
+        if not photos:
+            return
+        chosen = st.selectbox(
+            t("rename_pick"),
+            photos,
+            format_func=lambda p: p.rel_path,
+            key=lk("rename_pick"),
+        )
+        new_stem = st.text_input(
+            t("rename_new"), value=Path(chosen.name).stem, key=f"rename_one_{chosen.photo_id}"
+        )
+        names = {chosen.photo_id: new_stem.strip()} if new_stem.strip() else {}
+    else:
+        cols = st.columns([3, 2, 2])
+        prefix = cols[0].text_input(t("rename_prefix"), value="", key="rename_prefix")
+        start = int(cols[1].number_input(t("rename_start"), 1, 100_000, 1, key="rename_start"))
+        only_kept = cols[2].checkbox(t("rename_only_kept"), value=True, key="rename_only_kept")
+        if not prefix.strip():
+            st.info(t("rename_need_prefix"))
+            return
+        names = pipe.numbered_names(prefix, only_kept=only_kept, start=start)
+    if not names:
+        return
+    plan = pipe.preview_rename(names)
+    if not plan:
+        st.info(t("rename_same"))
+        return
+    st.markdown(t("rename_will", n=len(plan)))
+    st.dataframe(
+        [
+            {
+                t("rename_col_old"): Path(tx.source).name,
+                t("rename_col_new"): Path(tx.destination).name,
+            }
+            for tx in plan[:200]
+        ],
+        width="stretch",
+        hide_index=True,
+    )
+    if len(plan) > 200:
+        st.caption(t("rename_more", n=len(plan) - 200))
+    buttons = st.columns(2)
+    if buttons[0].button(t("rename_btn"), type="primary", key="rename_go"):
+        batch = pipe.rename_photos(names)
+        flash(t("rename_done", n=batch.executed_count))
+        st.rerun()
+    if buttons[1].button(
+        t("undo_btn"), disabled=not pipe.can_undo_organization(), key="rename_undo"
+    ):
+        pipe.undo_last_organization()
+        flash(t("rename_undone"))
+        st.rerun()
+
+
 def render_organize_tab(pipe: Pipeline) -> None:
     """Tab 2: folder organization with dry run, undo and EXIF tagging."""
     intro(t("org_intro"))
@@ -1207,6 +1277,9 @@ def render_organize_tab(pipe: Pipeline) -> None:
                 width="stretch",
                 hide_index=True,
             )
+
+    st.divider()
+    render_rename_section(pipe)
 
     st.divider()
     st.subheader(t("exif_header"))
@@ -1373,17 +1446,27 @@ def render_plan_tab(pipe: Pipeline) -> None:
     if fit is None:
         st.info(t("plan_none"))
         return
-    st.markdown(
-        kpi_html(
-            [
-                (t("plan_needed"), fit.target, "", ""),
-                (t("plan_kept"), fit.selected, "", ""),
-                (t("plan_pages_now"), fit.estimated_pages, "", ""),
-            ],
-            columns=3,
-        ),
-        unsafe_allow_html=True,
+    goal = pipe.album_goal
+    assert goal is not None  # a fit exists only with a goal
+    st.success(
+        t(
+            "plan_summary",
+            pages=goal.pages,
+            per=goal.photos_per_page,
+            needed=fit.target,
+            kept=fit.selected,
+        )
     )
+    st.caption(t("plan_next_fit") if fit.status is not FitStatus.FIT else t("fit_fit"))
+
+
+def render_fit_tab(pipe: Pipeline) -> None:
+    """Tab: bring the number of kept photos to the plan, by days or by quality."""
+    fit = pipe.album_fit()
+    if fit is None:
+        st.info(t("fit_needs_plan"))
+        return
+    key = f"fit_{pipe.root}"
     match fit.status:
         case FitStatus.FIT:
             st.success(t("fit_fit"))
@@ -1391,36 +1474,94 @@ def render_plan_tab(pipe: Pipeline) -> None:
             st.warning(t("fit_short", n=-fit.difference))
         case FitStatus.OVER:
             st.warning(t("fit_over", n=fit.difference))
-    additions, removals = pipe.fit_suggestions()
-    chosen = additions or removals
-    if chosen and fit.status is not FitStatus.FIT:
-        label = t("fit_add_btn" if additions else "fit_remove_btn", n=len(chosen))
-        if st.button(label, key=f"{key}_fit", type="primary"):
-            st.session_state["fit_undo"] = pipe.fit_to_goal()
-            flash(t("fit_done", n=len(st.session_state["fit_undo"])))
-            st.rerun()
-        render_suggestions(chosen, adding=bool(additions), key=key)
-        st.caption(t("fit_note"))
-    clusters = [c for c in pipe.state.clusters if pipe.keepers(c.cluster_id)]
-    event_pages = pipe.pages_per_event(pipe.album_goal.photos_per_page if pipe.album_goal else 2)
-    st.dataframe(
-        [
-            {
-                t("col_chapter"): event_label(c.title, lang()),
-                t("col_keepers"): len(pipe.keepers(c.cluster_id)),
-                t("col_pages"): event_pages[c.cluster_id],
-            }
-            for c in clusters
-        ],
-        hide_index=True,
-        width="stretch",
+    mode = st.radio(
+        t("fit_mode"),
+        ["days", "quality"],
+        format_func=lambda value: t(f"fit_mode_{value}"),
+        horizontal=True,
+        key=lk(f"{key}_mode"),
     )
+    if mode == "days":
+        render_fit_by_days(pipe, key)
+    else:
+        render_fit_by_quality(pipe, fit, key)
     undo = st.session_state.get("fit_undo")
     if undo and st.button(t("fit_undo"), key=f"{key}_undo"):
         pipe.release_selection(undo)
         st.session_state["fit_undo"] = []
         flash(t("fit_undone", n=len(undo)))
         st.rerun()
+
+
+def render_fit_by_days(pipe: Pipeline, key: str) -> None:
+    """One row per day (or per part of a day): photos now and how many to keep."""
+    by = GroupBy(
+        st.radio(
+            t("fit_unit"),
+            [unit.value for unit in GroupBy],
+            format_func=lambda value: t(f"fit_unit_{value}"),
+            horizontal=True,
+            key=lk(f"{key}_unit"),
+        )
+    )
+    st.caption(t("fit_days_help"))
+    units = pipe.unit_overview(by)
+    suggested = pipe.suggested_quotas(by)
+    head = st.columns([4, 2, 2, 2])
+    heads = ("day_col" if by is GroupBy.DAY else "event_col", "day_now", "day_max", "day_keep")
+    for column, label in zip(head, heads, strict=True):
+        column.markdown(f"**{t(label)}**")
+    for info in units:
+        name, now, most, keep = st.columns([4, 2, 2, 2])
+        name.write(
+            day_label(date.fromisoformat(info.key), lang())
+            if by is GroupBy.DAY
+            else event_label(info.title, lang())
+        )
+        now.write(str(info.kept))
+        most.write(str(info.available))
+        keep.number_input(
+            t("day_keep"),
+            0,
+            max(info.available, 0),
+            min(suggested.get(info.key, info.kept), info.available),
+            key=f"{key}_{by.value}_{info.key}",
+            label_visibility="collapsed",
+        )
+    quotas = {
+        info.key: int(st.session_state.get(f"{key}_{by.value}_{info.key}", info.kept))
+        for info in units
+    }
+    st.markdown(t("day_total", total=sum(quotas.values()), target=suggested_total(pipe)))
+    if st.button(t("day_apply"), type="primary", key=f"{key}_apply_units"):
+        st.session_state["fit_undo"] = pipe.apply_quotas(quotas, by)
+        for info in units:
+            st.session_state.pop(f"{key}_{by.value}_{info.key}", None)
+        flash(t("fit_done", n=len(st.session_state["fit_undo"])))
+        st.rerun()
+    st.caption(t("fit_note"))
+
+
+def suggested_total(pipe: Pipeline) -> int:
+    """The number of photos the plan asks for."""
+    goal = pipe.album_goal
+    return goal.target_photos if goal else 0
+
+
+def render_fit_by_quality(pipe: Pipeline, fit: AlbumFit, key: str) -> None:
+    """The photos the program suggests to add or drop, each with its own button."""
+    additions, removals = pipe.fit_suggestions()
+    chosen = additions or removals
+    if not chosen or fit.status is FitStatus.FIT:
+        st.info(t("fit_nothing"))
+        return
+    label = t("fit_add_btn" if additions else "fit_remove_btn", n=len(chosen))
+    if st.button(label, key=f"{key}_fit", type="primary"):
+        st.session_state["fit_undo"] = pipe.fit_to_goal()
+        flash(t("fit_done", n=len(st.session_state["fit_undo"])))
+        st.rerun()
+    render_suggestions(chosen, adding=bool(additions), key=key)
+    st.caption(t("fit_note"))
 
 
 def render_album_tab(pipe: Pipeline) -> None:
@@ -1528,6 +1669,9 @@ def export_options() -> ExportOptions:
         print_dpi=int(st.session_state.get("export_dpi", 300)),
         captions=st.session_state.get("export_captions", False),
         quality_badges=st.session_state.get("export_badges", False),
+        spreads=st.session_state.get("export_spreads", False),
+        lone_first=st.session_state.get("export_lone_first", True),
+        lone_last=st.session_state.get("export_lone_last", False),
         language=lang(),
     )
 
@@ -1788,6 +1932,17 @@ def render_export_section(pipe: Pipeline) -> None:
     extras[1].checkbox(t("captions"), value=False, key="export_captions")
     extras[2].checkbox(t("badges"), value=False, key="export_badges", help=t("badges_help"))
 
+    spread_cols = st.columns(3)
+    spreads = spread_cols[0].checkbox(
+        t("spreads"), value=False, key="export_spreads", help=t("spreads_help")
+    )
+    spread_cols[1].checkbox(
+        t("lone_first"), value=True, key="export_lone_first", disabled=not spreads
+    )
+    spread_cols[2].checkbox(
+        t("lone_last"), value=False, key="export_lone_last", disabled=not spreads
+    )
+
     render_print_quality(pipe)
 
     if st.button(t("export_btn"), type="primary"):
@@ -1836,19 +1991,19 @@ GOOGLE_PHOTOS_URL = "https://photos.google.com"
 def render_gphotos_wizard() -> None:
     """The step-by-step window: one short step per tab, with links to Google."""
     links = {
-        0: ("gp_open_takeout", GOOGLE_TAKEOUT_URL),
-        1: ("gp_open_photos", GOOGLE_PHOTOS_URL),
-        2: ("gp_open_takeout", GOOGLE_TAKEOUT_URL),
+        0: [("gp_open_photos", GOOGLE_PHOTOS_URL), ("gp_open_takeout", GOOGLE_TAKEOUT_URL)],
+        1: [("gp_open_photos", GOOGLE_PHOTOS_URL)],
+        2: [("gp_open_takeout", GOOGLE_TAKEOUT_URL)],
     }
     labels = [t(f"gp_tab_{number}") for number in range(1, 6)]
     for index, tab in enumerate(st.tabs(labels)):
         with tab:
             st.markdown(t(f"gp_{index + 1}"))
-            if index in links:
-                label, url = links[index]
+            for label, url in links.get(index, []):
                 st.link_button(t(label), url, type="primary")
-                st.caption(t("gp_copy"))
                 st.code(url, language=None)
+            if index in links:
+                st.caption(t("gp_copy"))
 
 
 def open_gphotos_wizard() -> None:
@@ -1898,9 +2053,10 @@ def main() -> None:
         return
 
     render_progress(pipe)
-    plan, cull, organize, album, studio, guide = st.tabs(
+    plan, fit, cull, organize, album, studio, guide = st.tabs(
         [
             t("tab_plan"),
+            t("tab_fit"),
             t("tab_cull"),
             t("tab_organize"),
             t("tab_album"),
@@ -1910,6 +2066,8 @@ def main() -> None:
     )
     with plan:
         render_plan_tab(pipe)
+    with fit:
+        render_fit_tab(pipe)
     with cull:
         render_goal_banner(pipe)
         render_cull_tab(pipe)

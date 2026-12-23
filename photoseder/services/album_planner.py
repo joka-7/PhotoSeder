@@ -103,6 +103,46 @@ def assess(selected: int, goal: AlbumGoal, estimated_pages: int) -> AlbumFit:
     return AlbumFit(selected, goal.target_photos, status, estimated_pages)
 
 
+def spread_quota(counts: dict[str, int], target: int, caps: dict[str, int]) -> dict[str, int]:
+    """Share ``target`` photos between days or events in proportion to how many each day has now.
+
+    Every day keeps at least one photo while there is room, no day gets more
+    than ``caps`` (the photos it could offer), and the total is as close to
+    ``target`` as the caps allow.
+
+    Args:
+        counts: Photos kept per day (or event) today.
+        target: Photos the album needs in total.
+        caps: Most photos each day can contribute.
+
+    Returns:
+        ``key -> how many to keep``.
+    """
+    days = sorted(counts)
+    quota = {day: 0 for day in days}
+    if not days or target <= 0:
+        return quota
+    weights = {day: max(counts[day], 1) for day in days}
+    total_weight = sum(weights.values())
+    for day in days:
+        quota[day] = min(caps.get(day, 0), int(target * weights[day] / total_weight))
+    # Hand out what is left, one photo at a time, to the days with the largest remainder.
+    remainder = sorted(
+        days, key=lambda d: target * weights[d] / total_weight - quota[d], reverse=True
+    )
+    left = target - sum(quota.values())
+    while left > 0:
+        progressed = False
+        for day in remainder:
+            if left > 0 and quota[day] < caps.get(day, 0):
+                quota[day] += 1
+                left -= 1
+                progressed = True
+        if not progressed:
+            break
+    return quota
+
+
 def suggest_additions(photos: Iterable[PhotoItem], count: int) -> list[PhotoItem]:
     """The best photos to bring back when the album needs more.
 

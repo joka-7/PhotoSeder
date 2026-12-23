@@ -100,6 +100,10 @@ class ExportOptions:
         captions: Print the date and file name over the bottom edge of each photo.
         quality_badges: Show the print resolution (dpi) on every photo on screen;
             the badges are hidden when printing.
+        spreads: Show the pages two at a time, side by side, like an open book.
+        lone_first: With ``spreads``, the first page stands alone (the right-hand
+            page when the book is opened).
+        lone_last: With ``spreads``, the last page stands alone.
     """
 
     title: str = "PhotoSeder Album"
@@ -113,6 +117,9 @@ class ExportOptions:
     print_dpi: int = 300
     captions: bool = False
     quality_badges: bool = False
+    spreads: bool = False
+    lone_first: bool = True
+    lone_last: bool = False
 
 
 @dataclass(slots=True)

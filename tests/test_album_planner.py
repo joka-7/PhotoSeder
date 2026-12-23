@@ -177,3 +177,78 @@ def test_pages_with_up_to_twelve_photos(pipeline: Pipeline) -> None:
     pages = pipeline.generate_album(max_photos_per_page=12, chapter_breaks=False)
     assert max(len(p.photo_ids) for p in pages) >= 8
     assert LayoutTemplate.GRID_12.capacity == 12
+
+
+def test_spread_quota_is_proportional_and_respects_caps() -> None:
+    # Arrange
+    from photoseder.services.album_planner import spread_quota
+
+    counts = {"a": 30, "b": 10, "c": 0}
+    caps = {"a": 40, "b": 10, "c": 2}
+
+    # Act
+    quota = spread_quota(counts, 20, caps)
+
+    # Assert
+    assert sum(quota.values()) == 20
+    assert quota["a"] > quota["b"] >= 1 and quota["c"] <= 2
+    assert all(quota[k] <= caps[k] for k in caps)
+    assert sum(spread_quota(counts, 999, caps).values()) == sum(caps.values())
+
+
+def test_day_quotas_trim_a_day_and_keep_pinned_photos(pipeline: Pipeline) -> None:
+    # Arrange: pick the day with the most keepers; pin its best photo.
+    from photoseder.orchestrator.pipeline import GroupBy
+
+    busiest = max(pipeline.unit_overview(GroupBy.DAY), key=lambda u: u.kept)
+    assert busiest.kept >= 2
+    on_day = [p for p in pipeline.keepers() if p.captured_at.date().isoformat() == busiest.key]
+    pinned = max(on_day, key=lambda p: p.metrics.overall_score)
+    pipeline.set_selected(pinned.photo_id, True)
+
+    # Act
+    changed = pipeline.apply_quotas({busiest.key: 1}, GroupBy.DAY)
+
+    # Assert
+    left = [p for p in pipeline.keepers() if p.captured_at.date().isoformat() == busiest.key]
+    assert [p.photo_id for p in left] == [pinned.photo_id]
+    assert len(changed) == busiest.kept - 1
+    pipeline.release_selection(changed)
+    assert [u for u in pipeline.unit_overview(GroupBy.DAY) if u.key == busiest.key][0].kept >= 1
+
+
+def test_event_quotas_work_inside_a_day(pipeline: Pipeline) -> None:
+    # Arrange: the sample library has several events on its first day.
+    from photoseder.orchestrator.pipeline import GroupBy
+
+    events = pipeline.unit_overview(GroupBy.EVENT)
+    days = pipeline.unit_overview(GroupBy.DAY)
+    assert len(events) > len(days)
+    first_day = days[0].key
+    day_events = [e for e in events if first_day in e.title]
+    assert len(day_events) >= 2
+    target = day_events[0]
+    before_other = [e.kept for e in day_events[1:]]
+
+    # Act
+    pipeline.apply_quotas({target.key: 1}, GroupBy.EVENT)
+
+    # Assert: only the chosen event changed.
+    after = {e.key: e.kept for e in pipeline.unit_overview(GroupBy.EVENT)}
+    assert after[target.key] == min(1, target.available)
+    assert [after[e.key] for e in day_events[1:]] == before_other
+
+
+def test_suggested_quotas_follow_the_goal(pipeline: Pipeline) -> None:
+    # Arrange
+    from photoseder.orchestrator.pipeline import GroupBy
+
+    pipeline.set_album_goal(1, 4)
+
+    # Act
+    by_day = pipeline.suggested_quotas(GroupBy.DAY)
+    by_event = pipeline.suggested_quotas(GroupBy.EVENT)
+
+    # Assert
+    assert by_day and sum(by_day.values()) <= 4 and sum(by_event.values()) <= 4
+    assert all(u.available >= by_day[u.key] for u in pipeline.unit_overview(GroupBy.DAY))

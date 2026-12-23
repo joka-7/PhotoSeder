@@ -142,3 +142,20 @@ def test_portable_export_needs_pages(pipeline: Pipeline) -> None:
     # Act / Assert
     with pytest.raises(ValueError):
         pipeline.export_portable(ExportOptions())
+
+
+def test_spreads_group_pages_in_pairs_with_lone_ends() -> None:
+    # Arrange
+    from photoseder.services.exporter import HtmlAlbumExporter
+    from photoseder.services.interfaces import ExportOptions
+
+    pages = [{"n": i} for i in range(1, 8)]
+    options = ExportOptions(spreads=True, lone_first=True, lone_last=True)
+
+    # Act
+    grouped = HtmlAlbumExporter._group_pages(pages, options)
+
+    # Assert
+    assert [[p["n"] for p in g] for g in grouped] == [[1], [2, 3], [4, 5], [6], [7]]
+    flat = HtmlAlbumExporter._group_pages(pages, ExportOptions())
+    assert len(flat) == 7 and all(len(g) == 1 for g in flat)

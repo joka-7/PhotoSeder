@@ -8,7 +8,7 @@ printed album in the user's language, without changing the stored identifier.
 from __future__ import annotations
 
 import re
-from datetime import datetime
+from datetime import date, datetime
 
 _DAY_PARTS = {
     "he": {"Morning": "בוקר", "Afternoon": "צהריים", "Evening": "ערב", "Night": "לילה"},
@@ -64,6 +64,18 @@ def month_name(month: int, language: str) -> str:
     """Name of month ``1``-``12``."""
     months = _HEBREW_MONTHS if language == "he" else _ENGLISH_MONTHS
     return months[month - 1]
+
+
+_HEBREW_WEEKDAYS = ("שני", "שלישי", "רביעי", "חמישי", "שישי", "שבת", "ראשון")
+_ENGLISH_WEEKDAYS = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
+
+
+def day_label(day: date, language: str) -> str:
+    """A day with its weekday for the screen, such as ``Thu 15 October 2026``."""
+    moment = datetime(day.year, day.month, day.day)
+    if language == "he":
+        return f"יום {_HEBREW_WEEKDAYS[day.weekday()]}, {format_date(moment, language)}"
+    return f"{_ENGLISH_WEEKDAYS[day.weekday()]} {format_date(moment, language)}"
 
 
 def format_date(moment: datetime, language: str) -> str:

@@ -84,8 +84,7 @@ EN: dict[str, str] = {
     ),
     "exposure_gate": "Reject below exposure score",
     "exposure_gate_help": (
-        "Rejects photos that are far too dark or too bright, even if they are sharp. "
-        "Default 0.40."
+        "Rejects photos that are far too dark or too bright, even if they are sharp. Default 0.40."
     ),
     "hero": "Full page from score",
     "hero_help": (
@@ -383,9 +382,9 @@ EN: dict[str, str] = {
     "undone_stuck": ", {n} could not be restored",
     "dry_nothing": "Preview: nothing to do — everything is already in place.",
     "dry_title": "**Preview: {n} planned action(s).** Nothing has changed on disk yet.",
-    "col_action": "Action",
-    "col_source": "From",
-    "col_dest": "To",
+    "col_action": "What happens",
+    "col_source": "File now",
+    "col_dest": "Will be at",
     "col_note": "Note",
     "action_move": "move / rename",
     "action_copy": "copy",
@@ -435,12 +434,12 @@ EN: dict[str, str] = {
     "album_built": "Album built: {n} page(s). Edit and export it in tab 4.",
     "wizard": "Build one event at a time",
     "wizard_text": "Build or rebuild a single event; the others are left alone.",
-    "col_chapter": "Event",
-    "col_from": "From",
-    "col_to": "To",
-    "col_keepers": "Kept",
-    "col_pages": "Pages",
-    "col_status": "Status",
+    "col_chapter": "Event (a day part)",
+    "col_from": "Started",
+    "col_to": "Ended at",
+    "col_keepers": "Photos kept",
+    "col_pages": "Album pages",
+    "col_status": "Built yet?",
     "built": "Built",
     "not_built": "Not built",
     "build_this": "Build this event",
@@ -489,6 +488,33 @@ EN: dict[str, str] = {
     "crop": "Crop photos to fill their frame",
     "crop_help": "Off: whole photos are shown with white space around them.",
     "cover": "Add a cover page",
+    "rename_header": "Change photo names",
+    "rename_text": "Give a photo a name you choose, or name a whole group: a name and a running number.",
+    "rename_mode": "What to rename",
+    "rename_mode_one": "One photo",
+    "rename_mode_many": "Many photos",
+    "rename_pick": "Photo",
+    "rename_new": "New name (without .jpg)",
+    "rename_prefix": "Name for all (for example Paris)",
+    "rename_start": "First number",
+    "rename_only_kept": "Only the photos I kept",
+    "rename_need_prefix": "Type a name, for example Paris, and you will get Paris_001, Paris_002...",
+    "rename_same": "Nothing to change: the names are already like this.",
+    "rename_will": "{n} files will be renamed:",
+    "rename_col_old": "Name now",
+    "rename_col_new": "New name",
+    "rename_more": "And {n} more.",
+    "rename_btn": "Rename",
+    "rename_done": "{n} files renamed.",
+    "rename_undone": "The names were restored.",
+    "spreads": "Show two pages together",
+    "spreads_help": "Like an open book: two pages side by side on the screen. Printing is not affected.",
+    "lone_first": "First page alone",
+    "lone_last": "Last page alone",
+    "fit_unit": "Choose by",
+    "fit_unit_day": "Whole days",
+    "fit_unit_event": "Parts of a day",
+    "event_col": "Part of a day",
     "export_btn": "Export the album (HTML)",
     "rendering": "Building the album...",
     "export_failed": "Export failed: {error}",
@@ -532,6 +558,21 @@ EN: dict[str, str] = {
     # --------------------------------------------------------------- guide
     # ---------------------------------------------------------------- plan
     "tab_plan": "Plan your album",
+    "tab_fit": "Pick how many",
+    "plan_summary": "{pages} pages x {per} photos = {needed} photos needed. Kept so far: {kept}.",
+    "plan_next_fit": 'Next: the "Pick how many" tab helps you reach that number.',
+    "fit_needs_plan": "First set the album size in the previous tab.",
+    "fit_mode": "How do you want to choose?",
+    "fit_mode_days": "By days",
+    "fit_mode_quality": "By photo quality",
+    "fit_days_help": "Decide how many photos to keep from each day. The best photos of the day stay.",
+    "day_col": "Day",
+    "day_now": "Kept now",
+    "day_max": "Photos it has",
+    "day_keep": "Keep",
+    "day_total": "You chose {total} photos. The album needs {target}.",
+    "day_apply": "Use these numbers",
+    "fit_nothing": "Nothing to suggest: the number of photos already fits the plan.",
     "pin_btn": "Pin",
     "pin_help": "Keep this photo by hand: it is never dropped automatically, even when the album is trimmed to size.",
     "plan_intro": "Name the album, then choose its pages and photos per page.",
@@ -578,31 +619,35 @@ EN: dict[str, str] = {
     "next_done": "All steps are done. You can still change anything.",
     "gphotos_btn": "Get photos from Google Photos",
     "gphotos_title": "Photos from Google Photos",
-    "gp_tab_1": "1 · Open",
-    "gp_tab_2": "2 · Choose",
-    "gp_tab_3": "3 · Export",
+    "gp_tab_1": "1 · Choose a way",
+    "gp_tab_2": "2 · A few photos",
+    "gp_tab_3": "3 · Everything",
     "gp_tab_4": "4 · Wait",
     "gp_tab_5": "5 · Back here",
-    "gp_1": "Open Google Takeout, press **Deselect all**, then tick only **Google Photos**.",
+    "gp_1": (
+        "**A few photos or one album?** Use Google Photos itself.\n\n"
+        "**All your photos, or many albums?** Use Google's download service (it is called "
+        "Takeout and it is Google's own)."
+    ),
     "gp_2": (
-        "Only some albums? Press **All photo albums included** and pick them. "
-        "One small album? Open it in Google Photos, press the three dots, then **Download all**."
+        "In Google Photos tick the photos (or open an album), press the three dots, then "
+        "**Download**. Many photos arrive as one zip file."
     ),
     "gp_3": (
-        "Press **Next step**. Choose **link by email**, **export once**, **.zip** and the "
-        "biggest size. Then **Create export**."
+        "Press **Deselect all**, tick only **Google Photos**, then **Next step**. Choose "
+        "**link by email**, **export once**, **.zip** and the biggest size. Then **Create export**."
     ),
     "gp_4": (
-        "Google prepares the files, from minutes to a few days, and emails you. "
-        "Download every zip file."
+        "Everything but a few photos: Google prepares the files, from minutes to a few days, and "
+        "emails you. Download every zip file."
     ),
     "gp_5": (
         "Unzip them all into **one new folder**. Then press **Choose a folder…** in the "
         "sidebar and pick it."
     ),
-    "gp_open_takeout": "Open Google Takeout",
+    "gp_open_takeout": "Download everything (Google Takeout)",
     "gp_open_photos": "Open Google Photos",
-    "gp_copy": "If the button does nothing, copy the address:",
+    "gp_copy": "If a button does nothing, copy the address:",
     "guide_title": "Guide",
     "guide": """
 ### The idea
@@ -785,9 +830,7 @@ HE: dict[str, str] = {
         "תמונות מתחת למספר הזה נפסלות. ברירת מחדל 0.40."
     ),
     "exposure_gate": "פסילה מתחת לציון חשיפה",
-    "exposure_gate_help": (
-        "פוסל תמונות כהות מדי או בהירות מדי, גם אם הן חדות. ברירת מחדל 0.40."
-    ),
+    "exposure_gate_help": ("פוסל תמונות כהות מדי או בהירות מדי, גם אם הן חדות. ברירת מחדל 0.40."),
     "hero": "עמוד שלם מציון",
     "hero_help": "באלבום, נוף או דיוקן עם הציון הזה ומעלה מקבלים עמוד שלם לעצמם.",
     "hero_print": "עמוד שלם דורש ציון הדפסה של לפחות",
@@ -815,8 +858,7 @@ HE: dict[str, str] = {
     ),
     "gap": "אירוע חדש אחרי הפסקה של (שעות)",
     "gap_help": (
-        "הפסקה כזו בין שתי תמונות פותחת אירוע חדש. אירועים משמשים לתיקיות "
-        "ולפרקים באלבום."
+        "הפסקה כזו בין שתי תמונות פותחת אירוע חדש. אירועים משמשים לתיקיות ולפרקים באלבום."
     ),
     "rescored": (
         "ההגדרות הוחלו: {n} תמונות חושבו מחדש מתוך מדידות שנשמרו (בלי לקרוא שוב אף תמונה). "
@@ -857,8 +899,7 @@ HE: dict[str, str] = {
     "rej_quality_help": "מטושטשות מדי, כהות או בהירות מדי, או עם ציון כללי נמוך.",
     "rej_dups": "נפסלו: חוזרות",
     "rej_dups_help": (
-        "נשארה במקומן תמונה דומה מאוד שקיבלה ציון טוב יותר. "
-        "זה הסרת הצילומים החוזרים."
+        "נשארה במקומן תמונה דומה מאוד שקיבלה ציון טוב יותר. זה הסרת הצילומים החוזרים."
     ),
     "rej_manual": "נפסלו על ידכם",
     "rej_manual_help": "תמונות שפסלתם ידנית.",
@@ -1020,8 +1061,7 @@ HE: dict[str, str] = {
     ),
     "mode_fixed_rename": "שינוי שם תמיד מתבצע במקום, אז סוג הפעולה על הקבצים לא משפיע.",
     "mode_cull_note": (
-        "הפרדה רגילה משתמשת בהעברה. בהעתקה או בקישור קשיח התמונות שנפסלו "
-        "נשארות גם בתיקייה הראשית."
+        "הפרדה רגילה משתמשת בהעברה. בהעתקה או בקישור קשיח התמונות שנפסלו נשארות גם בתיקייה הראשית."
     ),
     "mode_safe": "קבצים קיימים אף פעם לא נדרסים; במקרה של התנגשות השם מקבל `_1` בסוף.",
     "options": "אפשרויות",
@@ -1046,9 +1086,7 @@ HE: dict[str, str] = {
     ),
     "compare_btn": "השוואה לתמונה שנשארה",
     "compare_title": "איזו להשאיר?",
-    "compare_help": (
-        "אלה צילומים מאותה רצף. התמונה מימין נשארה עכשיו. בחרו את זו שאתם מעדיפים."
-    ),
+    "compare_help": ("אלה צילומים מאותה רצף. התמונה מימין נשארה עכשיו. בחרו את זו שאתם מעדיפים."),
     "compare_kept": "נשארה עכשיו",
     "compare_other": "נפסלה",
     "compare_sharp": "חדות {value}",
@@ -1070,9 +1108,9 @@ HE: dict[str, str] = {
     "undone_stuck": ", {n} לא ניתן היה להחזיר",
     "dry_nothing": "תצוגה מקדימה: אין מה לעשות — הכול כבר במקום.",
     "dry_title": "**תצוגה מקדימה: {n} פעולות מתוכננות.** עדיין לא השתנה כלום בדיסק.",
-    "col_action": "פעולה",
-    "col_source": "מ־",
-    "col_dest": "אל",
+    "col_action": "מה יקרה",
+    "col_source": "הקובץ עכשיו",
+    "col_dest": "יהיה ב־",
     "col_note": "הערה",
     "action_move": "העברה / שינוי שם",
     "action_copy": "העתקה",
@@ -1120,12 +1158,12 @@ HE: dict[str, str] = {
     "album_built": "האלבום נבנה: {n} עמודים. עורכים ומייצאים אותו בלשונית 4.",
     "wizard": "לבנות אירוע אחד בכל פעם",
     "wizard_text": "בונה או בונה מחדש אירוע אחד; השאר לא נוגעים בהם.",
-    "col_chapter": "אירוע",
-    "col_from": "מ־",
-    "col_to": "עד",
-    "col_keepers": "נבחרו",
-    "col_pages": "עמודים",
-    "col_status": "מצב",
+    "col_chapter": "אירוע (חלק מיום)",
+    "col_from": "התחיל",
+    "col_to": "נגמר בשעה",
+    "col_keepers": "תמונות שנשארו",
+    "col_pages": "עמודים באלבום",
+    "col_status": "נבנה כבר?",
     "built": "נבנה",
     "not_built": "לא נבנה",
     "build_this": "לבנות את האירוע הזה",
@@ -1174,6 +1212,33 @@ HE: dict[str, str] = {
     "crop": "לחתוך תמונות כדי למלא את המסגרת",
     "crop_help": "כבוי: מוצגת התמונה כולה עם רווח לבן סביבה.",
     "cover": "להוסיף עמוד שער",
+    "rename_header": "שינוי שמות של תמונות",
+    "rename_text": "אפשר לתת לתמונה אחת שם לפי בחירתכם, או לתת שם לקבוצה שלמה: שם ומספר רץ.",
+    "rename_mode": "מה לשנות",
+    "rename_mode_one": "תמונה אחת",
+    "rename_mode_many": "הרבה תמונות",
+    "rename_pick": "תמונה",
+    "rename_new": "שם חדש (בלי הסיומת)",
+    "rename_prefix": "שם לכולן (למשל פריז)",
+    "rename_start": "מספר ראשון",
+    "rename_only_kept": "רק התמונות שנשארו",
+    "rename_need_prefix": "כתבו שם, למשל פריז, ותקבלו פריז_001, פריז_002...",
+    "rename_same": "אין מה לשנות: השמות כבר כך.",
+    "rename_will": "{n} קבצים ישנו שם:",
+    "rename_col_old": "השם עכשיו",
+    "rename_col_new": "השם החדש",
+    "rename_more": "ועוד {n}.",
+    "rename_btn": "לשנות שמות",
+    "rename_done": "שונו שמות של {n} קבצים.",
+    "rename_undone": "השמות הוחזרו.",
+    "spreads": "להציג שני עמודים יחד",
+    "spreads_help": "כמו ספר פתוח: שני עמודים זה ליד זה במסך. ההדפסה לא משתנה.",
+    "lone_first": "העמוד הראשון לבד",
+    "lone_last": "העמוד האחרון לבד",
+    "fit_unit": "לבחור לפי",
+    "fit_unit_day": "ימים שלמים",
+    "fit_unit_event": "חלקי יום",
+    "event_col": "חלק מהיום",
     "export_btn": "ייצוא האלבום (HTML)",
     "rendering": "בונה את האלבום...",
     "export_failed": "הייצוא נכשל: {error}",
@@ -1217,6 +1282,21 @@ HE: dict[str, str] = {
     # --------------------------------------------------------------- guide
     # ---------------------------------------------------------------- plan
     "tab_plan": "תכנון האלבום",
+    "tab_fit": "כמה תמונות לבחור",
+    "plan_summary": "{pages} עמודים × {per} תמונות = {needed} תמונות. נשארו עד עכשיו: {kept}.",
+    "plan_next_fit": 'הצעד הבא: בלשונית "כמה תמונות לבחור" מגיעים למספר הזה.',
+    "fit_needs_plan": "קודם קובעים את גודל האלבום בלשונית הקודמת.",
+    "fit_mode": "איך רוצים לבחור?",
+    "fit_mode_days": "לפי ימים",
+    "fit_mode_quality": "לפי איכות התמונות",
+    "fit_days_help": "מחליטים כמה תמונות להשאיר מכל יום. התמונות הטובות ביותר של היום נשארות.",
+    "day_col": "יום",
+    "day_now": "נשארו עכשיו",
+    "day_max": "יש ביום הזה",
+    "day_keep": "להשאיר",
+    "day_total": "בחרתם {total} תמונות. האלבום צריך {target}.",
+    "day_apply": "להשתמש במספרים האלה",
+    "fit_nothing": "אין מה להציע: מספר התמונות כבר מתאים לתכנון.",
     "pin_btn": "נעילה",
     "pin_help": "משאיר את התמונה ידנית: היא לא תיפול אוטומטית, גם כשמקצרים את האלבום לגודל שבחרתם.",
     "plan_intro": "נותנים שם לאלבום, ובוחרים כמה עמודים וכמה תמונות בכל עמוד.",
@@ -1263,28 +1343,35 @@ HE: dict[str, str] = {
     "next_done": "כל השלבים הושלמו. אפשר עדיין לשנות הכול.",
     "gphotos_btn": "הורדת תמונות מגוגל תמונות",
     "gphotos_title": "תמונות מגוגל תמונות",
-    "gp_tab_1": "1 · פתיחה",
-    "gp_tab_2": "2 · בחירה",
-    "gp_tab_3": "3 · ייצוא",
+    "gp_tab_1": "1 · בחירת דרך",
+    "gp_tab_2": "2 · כמה תמונות",
+    "gp_tab_3": "3 · הכול",
     "gp_tab_4": "4 · המתנה",
     "gp_tab_5": "5 · חזרה לכאן",
-    "gp_1": "פותחים את Google Takeout, לוחצים **ביטול הבחירה בהכול**, ומסמנים רק **Google Photos**.",
+    "gp_1": (
+        "**כמה תמונות או אלבום אחד?** משתמשים בגוגל תמונות עצמו.\n\n"
+        "**כל התמונות, או הרבה אלבומים?** משתמשים בשירות ההורדה של גוגל (קוראים לו "
+        "Takeout, והוא של גוגל עצמה)."
+    ),
     "gp_2": (
-        "רוצים רק חלק מהאלבומים? לוחצים **כל האלבומים כלולים** ובוחרים. "
-        "אלבום אחד קטן? פותחים אותו בגוגל תמונות, שלוש נקודות, **הורדת הכול**."
+        "בגוגל תמונות מסמנים את התמונות (או פותחים אלבום), לוחצים על שלוש הנקודות ואז "
+        "**הורדה**. הרבה תמונות מגיעות כקובץ zip אחד."
     ),
     "gp_3": (
-        "לוחצים **השלב הבא**. בוחרים **קישור במייל**, **ייצוא חד־פעמי**, סוג **zip.** והגודל "
-        "הגדול ביותר. ואז **יצירת ייצוא**."
+        "לוחצים **ביטול הבחירה בהכול**, מסמנים רק **Google Photos**, ואז **השלב הבא**. בוחרים "
+        "**קישור במייל**, **ייצוא חד־פעמי**, סוג **zip.** והגודל הגדול ביותר. ואז **יצירת ייצוא**."
     ),
-    "gp_4": "גוגל מכינה את הקבצים, מכמה דקות עד כמה ימים, ושולחת מייל. מורידים את כל קבצי ה־zip.",
+    "gp_4": (
+        "בהורדה של הכול: גוגל מכינה את הקבצים, מכמה דקות עד כמה ימים, ושולחת מייל. מורידים את "
+        "כל קבצי ה־zip."
+    ),
     "gp_5": (
         "פותחים את כולם ל**תיקייה חדשה אחת**. אחר כך לוחצים בסרגל הצד על **בחירת תיקייה…** "
         "ובוחרים אותה."
     ),
-    "gp_open_takeout": "פתיחת Google Takeout",
+    "gp_open_takeout": "הורדת הכול (Google Takeout)",
     "gp_open_photos": "פתיחת גוגל תמונות",
-    "gp_copy": "אם הכפתור לא עושה כלום, מעתיקים את הכתובת:",
+    "gp_copy": "אם כפתור לא עושה כלום, מעתיקים את הכתובת:",
     "guide_title": "הסבר",
     "guide": """
 ### הרעיון

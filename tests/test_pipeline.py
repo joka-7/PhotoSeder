@@ -261,9 +261,7 @@ def test_rename_by_date_gives_sortable_names_and_is_idempotent(pipeline: Pipelin
 
 def test_rename_keeps_original_name_when_asked(pipeline: Pipeline) -> None:
     options = OrganizeOptions(rename_by_date=True, keep_original_name=True)
-    pipeline.execute_organization(
-        OrganizationStrategy.RENAME_BY_DATE, FileActionMode.MOVE, options
-    )
+    pipeline.execute_organization(OrganizationStrategy.RENAME_BY_DATE, FileActionMode.MOVE, options)
     assert (pipeline.root / "2026-10-15_09-00-00_a_sharp.jpg").is_file()
 
 
@@ -406,3 +404,38 @@ def test_sort_into_day_folders_then_work_folder_by_folder(pipeline: Pipeline) ->
     day = Pipeline(folders[1].path)
     assert day.scan_and_analyze().analyzed == 5
     assert len(day.state.photos) == 5
+
+
+def test_rename_photos_to_numbered_names_and_undo(pipeline: Pipeline) -> None:
+    # Arrange
+    root = pipeline.root
+    before = snapshot(root)
+    names = pipeline.numbered_names("Paris", only_kept=True)
+    assert names and all(name.startswith("Paris_") for name in names.values())
+
+    # Act
+    preview = pipeline.preview_rename(names)
+    assert snapshot(root) == before, "preview must not touch the disk"
+    batch = pipeline.rename_photos(names)
+
+    # Assert
+    assert batch.executed_count == len(preview) == len(names)
+    for photo_id, name in names.items():
+        assert pipeline.state.photos[photo_id].name.startswith(name)
+        assert pipeline.state.photos[photo_id].absolute_path(root).is_file()
+    others = [p for p in pipeline.state.photos.values() if p.photo_id not in names]
+    assert all(not p.name.startswith("Paris_") for p in others)
+    pipeline.undo_last_organization()
+    assert snapshot(root) == before
+
+
+def test_rename_one_photo_keeps_extension_and_avoids_clashes(pipeline: Pipeline) -> None:
+    # Arrange
+    first, second = list(pipeline.state.photos.values())[:2]
+
+    # Act
+    pipeline.rename_photos({first.photo_id: "Same", second.photo_id: "Same"})
+
+    # Assert
+    renamed = {pipeline.state.photos[p.photo_id].name for p in (first, second)}
+    assert len(renamed) == 2 and all(n.startswith("Same") and n.endswith(".jpg") for n in renamed)
