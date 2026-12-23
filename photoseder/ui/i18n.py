@@ -597,6 +597,13 @@ With hundreds of photos from several days, start with **Step 0** in tab 2: *sort
 (turn on renaming so each file gets a clear date-and-time name). Then use **Work folder by folder** in the
 sidebar: open one day at a time, scan and cull it, organize it, and press *Next*.
 
+### Planning an album
+
+Start in the **Plan your album** tab: name the album, choose how many pages it has and how many photos
+go on each page. PhotoSeder shows how many photos you need and how many you have kept, and can bring
+back the best rejected photos or drop the weakest ones. Press **Pin** on a photo you must keep.
+When the album is built, *Sort into folders by album page* gives every page its own folder.
+
 ### The four steps
 
 **1 · Scan & cull.** The scan measures each photo. Then you see numbers and a gallery. Use the
@@ -1252,6 +1259,13 @@ HE: dict[str, str] = {
 כשיש מאות תמונות מכמה ימים, מתחילים ב**שלב 0** בלשונית 2: *מיון לתיקיות לפי ימים*
 (הפעילו שינוי שמות כדי שכל קובץ יקבל שם ברור של תאריך ושעה). אחר כך משתמשים ב**עבודה תיקייה אחרי תיקייה**
 בסרגל הצד: פותחים יום אחד בכל פעם, סורקים וממיינים אותו, מסדרים אותו ולוחצים על *הבאה*.
+
+### תכנון אלבום
+
+מתחילים בלשונית **תכנון האלבום**: נותנים שם, ובוחרים כמה עמודים יהיו וכמה תמונות בכל עמוד.
+PhotoSeder מראה כמה תמונות צריך וכמה נשארו, ויכול להחזיר את הטובות מבין הדחויות או להוריד את
+החלשות. תמונה שחייבת להישאר אפשר לנעול בלחיצה על **נעילה**. אחרי שהאלבום נבנה, המיון
+*לתיקיות לפי עמוד באלבום* נותן לכל עמוד תיקייה משלו.
 
 ### ארבעת השלבים
 
