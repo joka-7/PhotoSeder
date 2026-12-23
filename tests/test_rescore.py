@@ -149,3 +149,22 @@ def test_a_different_face_detector_means_everything_is_measured_again(library: P
     # Assert
     assert report.reanalyzed_all and report.analyzed == len(second.state.photos)
     assert second.state.face_detector == second.face_detector_name
+
+
+def test_scan_from_scratch_reads_everything_and_keeps_manual_choices(
+    pipeline: Pipeline,
+) -> None:
+    # Arrange: a manual decision and the number of photos.
+    total = len(pipeline.state.photos)
+    victim = pipeline.keepers()[0]
+    pipeline.set_selected(victim.photo_id, False)
+
+    # Act
+    quick = pipeline.scan_and_analyze()
+    scratch = pipeline.scan_and_analyze(from_scratch=True)
+
+    # Assert
+    assert quick.analyzed == 0 and not quick.forced
+    assert scratch.forced and scratch.reanalyzed_all
+    assert scratch.analyzed == total and scratch.cached == 0
+    assert not pipeline.state.photos[victim.photo_id].is_selected

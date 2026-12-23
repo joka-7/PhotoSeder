@@ -103,8 +103,9 @@ class ScanReport:
         errors: ``rel_path -> reason`` for files that could not be decoded.
         rescored: Photos whose scores and decisions were recomputed from the
             cached measurements (no pixels read).
-        reanalyzed_all: The cached measurements were from an older analyzer
-            version, so every image was read again.
+        reanalyzed_all: Every image was read again (the cached measurements were
+            from an older analyzer, or a scan from scratch was asked for).
+        forced: The user asked for a scan from scratch.
         config_changed: The thresholds differed from the ones the saved
             decisions were computed with, so they were re-evaluated.
     """
@@ -116,6 +117,7 @@ class ScanReport:
     errors: dict[str, str] = field(default_factory=dict)
     rescored: int = 0
     reanalyzed_all: bool = False
+    forced: bool = False
     config_changed: bool = False
 
     @property
@@ -249,7 +251,9 @@ class Pipeline:
 
     # ----------------------------------------------------- scan and curate
 
-    def scan_and_analyze(self, progress: ProgressCallback | None = None) -> ScanReport:
+    def scan_and_analyze(
+        self, progress: ProgressCallback | None = None, *, from_scratch: bool = False
+    ) -> ScanReport:
         """Synchronize the state with the folder and analyze what changed.
 
         Only new or modified files are decoded; everything else comes from
@@ -259,6 +263,8 @@ class Pipeline:
 
         Args:
             progress: Optional ``(done, total, rel_path)`` reporter.
+            from_scratch: Read every image again instead of trusting the cache.
+                Manual decisions (kept, rejected, type, stars) are carried over.
 
         Returns:
             Counts of analyzed, cached, moved and removed files plus errors.
@@ -272,7 +278,8 @@ class Pipeline:
         detector_changed = (
             bool(state.photos) and detector != "unknown" and (detector != previous_detector)
         )
-        if state.analysis_version != ANALYSIS_VERSION or detector_changed:
+        report.forced = from_scratch
+        if from_scratch or state.analysis_version != ANALYSIS_VERSION or detector_changed:
             # Measurements taken by an older analyzer, or by another face
             # detector, cannot be mixed with new ones: read every image again
             # (manual decisions are carried over below).

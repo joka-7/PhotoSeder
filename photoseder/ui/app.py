@@ -305,8 +305,11 @@ def same_folder(root: Path, text: str) -> bool:
         return False
 
 
-def open_folder(folder_text: str, *, home: bool = True) -> None:
-    """Open a folder, load its cache and analyze new or changed photos."""
+def open_folder(folder_text: str, *, home: bool = True, from_scratch: bool = False) -> None:
+    """Open a folder, load its cache and analyze new or changed photos.
+
+    With ``from_scratch`` every image is read again instead of using the cache.
+    """
     folder_text = folder_text.strip().strip('"')
     if not folder_text:
         st.sidebar.error(t("enter_folder"))
@@ -323,28 +326,34 @@ def open_folder(folder_text: str, *, home: bool = True) -> None:
         st.session_state["home_root"] = str(pipe.root)
     for key in ("preview", "page_number", "gallery_page", "metadata_report"):
         st.session_state.pop(key, None)
-    run_scan(pipe)
+    run_scan(pipe, from_scratch=from_scratch)
 
 
-def run_scan(pipe: Pipeline) -> None:
+def run_scan(pipe: Pipeline, *, from_scratch: bool = False) -> None:
     """Scan the folder with a progress bar and report the outcome."""
     bar = st.sidebar.progress(0.0, text=t("looking"))
 
     def report(done: int, total: int, name: str) -> None:
         bar.progress(done / total, text=t("analyzing", done=done, total=total, name=name))
 
-    result = pipe.scan_and_analyze(report)
+    result = pipe.scan_and_analyze(report, from_scratch=from_scratch)
     bar.empty()
-    parts = [t("scan_analyzed", n=result.analyzed), t("scan_cached", n=result.cached)]
-    if result.moved:
-        parts.append(t("scan_moved", n=result.moved))
-    if result.removed:
-        parts.append(t("scan_removed", n=result.removed))
-    flash(t("scan_done", parts=", ".join(parts)))
-    if result.reanalyzed_all:
+    total = result.analyzed + result.cached
+    if result.forced:
+        flash(t("scan_scratch", n=total))
+    elif result.reanalyzed_all:
         flash(t("scan_reread"))
-    elif not result.full_scan:
-        flash(t("scan_fast", n=result.rescored))
+    elif result.analyzed:
+        flash(t("scan_changes", new=result.analyzed, same=result.cached))
+    else:
+        flash(t("scan_nochange", n=total))
+    extras = []
+    if result.moved:
+        extras.append(t("scan_moved", n=result.moved))
+    if result.removed:
+        extras.append(t("scan_removed", n=result.removed))
+    if extras:
+        flash(t("scan_done", parts=", ".join(extras)))
     if result.errors:
         flash(t("unreadable_flash", n=len(result.errors)), "warning")
 
@@ -453,9 +462,15 @@ def render_sidebar() -> None:
         placeholder=t("photo_folder_placeholder"),
         help=t("photo_folder_help"),
     )
-    label = t("rescan") if pipe and same_folder(pipe.root, folder_text) else t("open_scan")
-    if st.sidebar.button(label, width="stretch"):
+    reopening = bool(pipe) and same_folder(pipe.root, folder_text)
+    label = t("rescan") if reopening else t("open_scan")
+    if st.sidebar.button(label, width="stretch", help=t("rescan_help") if reopening else None):
         open_folder(folder_text)
+        st.rerun()
+    if reopening and st.sidebar.button(
+        t("rescan_scratch"), width="stretch", help=t("rescan_scratch_help")
+    ):
+        open_folder(folder_text, from_scratch=True)
         st.rerun()
 
     pipe = pipeline()
@@ -586,6 +601,9 @@ def render_sidebar() -> None:
     if report.changed:
         for stale in ("preview", "gallery_page"):
             st.session_state.pop(stale, None)
+        st.session_state["last_rescore"] = t(
+            "settings_last", out=report.newly_rejected, back=report.newly_kept
+        )
         flash(
             t(
                 "rescored",
@@ -594,6 +612,12 @@ def render_sidebar() -> None:
                 back=report.newly_kept,
             )
         )
+    stats = pipe.stats()
+    st.sidebar.success(
+        t("settings_now", kept=stats.keepers, total=stats.total)
+        + " "
+        + st.session_state.get("last_rescore", "")
+    )
     st.sidebar.caption(t("settings_foot"))
 
 
