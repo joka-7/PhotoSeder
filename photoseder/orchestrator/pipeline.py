@@ -33,6 +33,7 @@ from collections import Counter
 from collections.abc import Callable, Sequence
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass, field
+from datetime import date
 from pathlib import Path
 
 from photoseder.domain.enums import (
@@ -60,6 +61,7 @@ from photoseder.services.album_planner import (
     AlbumFit,
     AlbumGoal,
     assess,
+    spread_quota,
     suggest_additions,
     suggest_removals,
 )
@@ -177,6 +179,21 @@ class DashboardStats:
     stars: dict[int, int] = field(default_factory=dict)
     print_sizes: dict[str, int] = field(default_factory=dict)
     average_score: float = 0.0
+
+
+@dataclass(frozen=True, slots=True)
+class DayInfo:
+    """One day of the library.
+
+    Attributes:
+        day: The calendar day.
+        kept: Photos of that day that are kept now.
+        available: Photos the day could offer (kept ones plus restorable ones).
+    """
+
+    day: date
+    kept: int
+    available: int
 
 
 class Pipeline:
@@ -809,6 +826,53 @@ class Pipeline:
         if diff < 0:
             return suggest_additions(self._state.photos.values(), -diff), []
         return [], suggest_removals(keepers, diff)
+
+    def day_overview(self) -> list[DayInfo]:
+        """Kept photos and available photos for every day, oldest first."""
+        kept: dict[date, int] = {}
+        available: dict[date, int] = {}
+        for photo in self._state.photos.values():
+            day = photo.captured_at.date()
+            if photo.is_selected:
+                kept[day] = kept.get(day, 0) + 1
+            if photo.is_selected or (
+                not photo.selection_locked
+                and photo.rejection_category is not RejectionCategory.DUPLICATE
+            ):
+                available[day] = available.get(day, 0) + 1
+        return [DayInfo(day, kept.get(day, 0), available[day]) for day in sorted(available)]
+
+    def suggested_day_quotas(self) -> dict[date, int]:
+        """A proportional split of the album goal between days (empty without a goal)."""
+        goal = self.album_goal
+        if goal is None:
+            return {}
+        days = self.day_overview()
+        return spread_quota(
+            {d.day: d.kept for d in days}, goal.target_photos, {d.day: d.available for d in days}
+        )
+
+    def apply_day_quotas(self, quotas: dict[date, int]) -> list[str]:
+        """Make every day keep the given number of photos (best photos first).
+
+        Photos pinned by hand are never dropped. Photos are added from the
+        day's own rejected photos (never duplicates or ones rejected by hand).
+
+        Returns:
+            Ids of the photos that were changed, for :meth:`release_selection`.
+        """
+        changed: list[str] = []
+        for day, wanted in quotas.items():
+            on_day = [p for p in self._state.photos.values() if p.captured_at.date() == day]
+            kept = [p for p in on_day if p.is_selected]
+            if len(kept) > wanted:
+                picks = [(p, False) for p in suggest_removals(kept, len(kept) - wanted)]
+            else:
+                picks = [(p, True) for p in suggest_additions(on_day, wanted - len(kept))]
+            for photo, keep in picks:
+                self.set_selected(photo.photo_id, keep)
+                changed.append(photo.photo_id)
+        return changed
 
     def fit_to_goal(self) -> list[str]:
         """Apply :meth:`fit_suggestions` as manual decisions.

@@ -177,3 +177,55 @@ def test_pages_with_up_to_twelve_photos(pipeline: Pipeline) -> None:
     pages = pipeline.generate_album(max_photos_per_page=12, chapter_breaks=False)
     assert max(len(p.photo_ids) for p in pages) >= 8
     assert LayoutTemplate.GRID_12.capacity == 12
+
+
+def test_spread_quota_is_proportional_and_respects_caps() -> None:
+    # Arrange
+    from datetime import date
+
+    from photoseder.services.album_planner import spread_quota
+
+    a, b, c = date(2026, 1, 1), date(2026, 1, 2), date(2026, 1, 3)
+    counts = {a: 30, b: 10, c: 0}
+    caps = {a: 40, b: 10, c: 2}
+
+    # Act
+    quota = spread_quota(counts, 20, caps)
+
+    # Assert
+    assert sum(quota.values()) == 20
+    assert quota[a] > quota[b] >= 1 and quota[c] <= 2
+    assert all(quota[d] <= caps[d] for d in caps)
+    assert sum(spread_quota(counts, 999, caps).values()) == sum(caps.values())
+
+
+def test_day_quotas_trim_a_day_and_keep_pinned_photos(pipeline: Pipeline) -> None:
+    # Arrange: pick the day with the most keepers; pin its best photo.
+    days = pipeline.day_overview()
+    busiest = max(days, key=lambda d: d.kept)
+    assert busiest.kept >= 2
+    on_day = [p for p in pipeline.keepers() if p.captured_at.date() == busiest.day]
+    pinned = max(on_day, key=lambda p: p.metrics.overall_score)
+    pipeline.set_selected(pinned.photo_id, True)
+
+    # Act
+    changed = pipeline.apply_day_quotas({busiest.day: 1})
+
+    # Assert
+    left = [p for p in pipeline.keepers() if p.captured_at.date() == busiest.day]
+    assert [p.photo_id for p in left] == [pinned.photo_id]
+    assert len(changed) == busiest.kept - 1
+    pipeline.release_selection(changed)
+    assert len([p for p in pipeline.keepers() if p.captured_at.date() == busiest.day]) >= 1
+
+
+def test_suggested_day_quotas_follow_the_goal(pipeline: Pipeline) -> None:
+    # Arrange
+    pipeline.set_album_goal(1, 4)
+
+    # Act
+    quotas = pipeline.suggested_day_quotas()
+
+    # Assert
+    assert quotas and sum(quotas.values()) <= 4
+    assert all(day.available >= quotas[day.day] for day in pipeline.day_overview())

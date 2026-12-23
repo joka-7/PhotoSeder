@@ -29,7 +29,7 @@ def test_plan_tab_saves_name_and_goal(tmp_path: Path) -> None:
     # Arrange
     app = _open_app(tmp_path)
     assert not app.exception
-    assert len(app.tabs) == 6
+    assert len(app.tabs) == 7
 
     # Act
     app.text_input[0].set_value("My Album").run()
@@ -88,6 +88,7 @@ def test_suggestions_show_photos_with_remove_buttons(tmp_path: Path) -> None:
     plan_pages.set_value(8).run()
     next(s for s in app.slider if s.label == "תמונות בעמוד").set_value(1).run()
     next(b for b in app.button if b.label == "שמירת התכנון").click().run()
+    next(r for r in app.radio if r.label == "איך רוצים לבחור?").set_value("quality").run()
 
     # Assert
     assert not app.exception

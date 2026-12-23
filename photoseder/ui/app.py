@@ -58,12 +58,13 @@ from photoseder.orchestrator.pipeline import (  # noqa: E402
 )
 from photoseder.services.album_planner import (  # noqa: E402
     MAX_ALBUM_PAGES,
+    AlbumFit,
     FitStatus,
 )
 from photoseder.services.folder_picker import pick_folder  # noqa: E402
 from photoseder.services.folders import list_photo_folders  # noqa: E402
 from photoseder.services.interfaces import ExportOptions  # noqa: E402
-from photoseder.services.labels import album_file_name, event_label  # noqa: E402
+from photoseder.services.labels import album_file_name, day_label, event_label  # noqa: E402
 from photoseder.services.layout_planner import (  # noqa: E402
     MAX_PHOTOS_PER_PAGE,
     compatible_templates,
@@ -1373,17 +1374,27 @@ def render_plan_tab(pipe: Pipeline) -> None:
     if fit is None:
         st.info(t("plan_none"))
         return
-    st.markdown(
-        kpi_html(
-            [
-                (t("plan_needed"), fit.target, "", ""),
-                (t("plan_kept"), fit.selected, "", ""),
-                (t("plan_pages_now"), fit.estimated_pages, "", ""),
-            ],
-            columns=3,
-        ),
-        unsafe_allow_html=True,
+    goal = pipe.album_goal
+    assert goal is not None  # a fit exists only with a goal
+    st.success(
+        t(
+            "plan_summary",
+            pages=goal.pages,
+            per=goal.photos_per_page,
+            needed=fit.target,
+            kept=fit.selected,
+        )
     )
+    st.caption(t("plan_next_fit") if fit.status is not FitStatus.FIT else t("fit_fit"))
+
+
+def render_fit_tab(pipe: Pipeline) -> None:
+    """Tab: bring the number of kept photos to the plan, by days or by quality."""
+    fit = pipe.album_fit()
+    if fit is None:
+        st.info(t("fit_needs_plan"))
+        return
+    key = f"fit_{pipe.root}"
     match fit.status:
         case FitStatus.FIT:
             st.success(t("fit_fit"))
@@ -1391,36 +1402,79 @@ def render_plan_tab(pipe: Pipeline) -> None:
             st.warning(t("fit_short", n=-fit.difference))
         case FitStatus.OVER:
             st.warning(t("fit_over", n=fit.difference))
-    additions, removals = pipe.fit_suggestions()
-    chosen = additions or removals
-    if chosen and fit.status is not FitStatus.FIT:
-        label = t("fit_add_btn" if additions else "fit_remove_btn", n=len(chosen))
-        if st.button(label, key=f"{key}_fit", type="primary"):
-            st.session_state["fit_undo"] = pipe.fit_to_goal()
-            flash(t("fit_done", n=len(st.session_state["fit_undo"])))
-            st.rerun()
-        render_suggestions(chosen, adding=bool(additions), key=key)
-        st.caption(t("fit_note"))
-    clusters = [c for c in pipe.state.clusters if pipe.keepers(c.cluster_id)]
-    event_pages = pipe.pages_per_event(pipe.album_goal.photos_per_page if pipe.album_goal else 2)
-    st.dataframe(
-        [
-            {
-                t("col_chapter"): event_label(c.title, lang()),
-                t("col_keepers"): len(pipe.keepers(c.cluster_id)),
-                t("col_pages"): event_pages[c.cluster_id],
-            }
-            for c in clusters
-        ],
-        hide_index=True,
-        width="stretch",
+    mode = st.radio(
+        t("fit_mode"),
+        ["days", "quality"],
+        format_func=lambda value: t(f"fit_mode_{value}"),
+        horizontal=True,
+        key=lk(f"{key}_mode"),
     )
+    if mode == "days":
+        render_fit_by_days(pipe, key)
+    else:
+        render_fit_by_quality(pipe, fit, key)
     undo = st.session_state.get("fit_undo")
     if undo and st.button(t("fit_undo"), key=f"{key}_undo"):
         pipe.release_selection(undo)
         st.session_state["fit_undo"] = []
         flash(t("fit_undone", n=len(undo)))
         st.rerun()
+
+
+def render_fit_by_days(pipe: Pipeline, key: str) -> None:
+    """One row per day: how many photos it has now and how many to keep."""
+    st.caption(t("fit_days_help"))
+    days = pipe.day_overview()
+    suggested = pipe.suggested_day_quotas()
+    head = st.columns([4, 2, 2, 2])
+    for column, label in zip(head, ("day_col", "day_now", "day_max", "day_keep"), strict=True):
+        column.markdown(f"**{t(label)}**")
+    for info in days:
+        name, now, most, keep = st.columns([4, 2, 2, 2])
+        name.write(day_label(info.day, lang()))
+        now.write(str(info.kept))
+        most.write(str(info.available))
+        keep.number_input(
+            t("day_keep"),
+            0,
+            max(info.available, 0),
+            min(suggested.get(info.day, info.kept), info.available),
+            key=f"{key}_day_{info.day}",
+            label_visibility="collapsed",
+        )
+    quotas = {
+        info.day: int(st.session_state.get(f"{key}_day_{info.day}", info.kept)) for info in days
+    }
+    st.markdown(t("day_total", total=sum(quotas.values()), target=suggested_total(pipe)))
+    if st.button(t("day_apply"), type="primary", key=f"{key}_apply_days"):
+        st.session_state["fit_undo"] = pipe.apply_day_quotas(quotas)
+        for info in days:
+            st.session_state.pop(f"{key}_day_{info.day}", None)
+        flash(t("fit_done", n=len(st.session_state["fit_undo"])))
+        st.rerun()
+    st.caption(t("fit_note"))
+
+
+def suggested_total(pipe: Pipeline) -> int:
+    """The number of photos the plan asks for."""
+    goal = pipe.album_goal
+    return goal.target_photos if goal else 0
+
+
+def render_fit_by_quality(pipe: Pipeline, fit: AlbumFit, key: str) -> None:
+    """The photos the program suggests to add or drop, each with its own button."""
+    additions, removals = pipe.fit_suggestions()
+    chosen = additions or removals
+    if not chosen or fit.status is FitStatus.FIT:
+        st.info(t("fit_nothing"))
+        return
+    label = t("fit_add_btn" if additions else "fit_remove_btn", n=len(chosen))
+    if st.button(label, key=f"{key}_fit", type="primary"):
+        st.session_state["fit_undo"] = pipe.fit_to_goal()
+        flash(t("fit_done", n=len(st.session_state["fit_undo"])))
+        st.rerun()
+    render_suggestions(chosen, adding=bool(additions), key=key)
+    st.caption(t("fit_note"))
 
 
 def render_album_tab(pipe: Pipeline) -> None:
@@ -1898,9 +1952,10 @@ def main() -> None:
         return
 
     render_progress(pipe)
-    plan, cull, organize, album, studio, guide = st.tabs(
+    plan, fit, cull, organize, album, studio, guide = st.tabs(
         [
             t("tab_plan"),
+            t("tab_fit"),
             t("tab_cull"),
             t("tab_organize"),
             t("tab_album"),
@@ -1910,6 +1965,8 @@ def main() -> None:
     )
     with plan:
         render_plan_tab(pipe)
+    with fit:
+        render_fit_tab(pipe)
     with cull:
         render_goal_banner(pipe)
         render_cull_tab(pipe)
