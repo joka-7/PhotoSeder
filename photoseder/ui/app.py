@@ -1291,6 +1291,44 @@ def render_goal_banner(pipe: Pipeline) -> None:
     )
 
 
+COMMON_PAGE_COUNTS = (8, 10, 12, 16, 20, 24, 30, 32, 40, 48, 60, 80, 100)
+OTHER_PAGE_COUNT = 0  # selectbox value that means "type a number"
+SUGGESTIONS_PER_ROW = 4
+SUGGESTIONS_STEP = 8
+
+
+def render_suggestions(chosen: list[PhotoItem], *, adding: bool, key: str) -> None:
+    """Show the suggested photos themselves, each with its own add / remove button."""
+    st.markdown(f"**{t('fit_suggest_add' if adding else 'fit_suggest_remove')}**")
+    limit_key = f"{key}_shown"
+    shown = st.session_state.get(limit_key, SUGGESTIONS_STEP)
+    visible = chosen[:shown]
+    for start in range(0, len(visible), SUGGESTIONS_PER_ROW):
+        row = visible[start : start + SUGGESTIONS_PER_ROW]
+        for column, photo in zip(st.columns(SUGGESTIONS_PER_ROW), row, strict=False):
+            with column, st.container(border=True):
+                image_html = card_image_html(photo, [])
+                if image_html is not None:
+                    st.markdown(image_html, unsafe_allow_html=True)
+                st.markdown(
+                    f'<div class="ps-meta">{stars_text(photo.star_rating)} · '
+                    f"{t('score', value=f'{photo.metrics.overall_score:.2f}')}<br>"
+                    f"{ltr(f'{photo.captured_at:%Y-%m-%d %H:%M}')}</div>",
+                    unsafe_allow_html=True,
+                )
+                st.button(
+                    t("fit_add_one" if adding else "fit_remove_one"),
+                    key=f"{key}_sug_{photo.photo_id}",
+                    on_click=on_toggle_selected,
+                    args=(photo.photo_id, adding),
+                    type="primary" if adding else "secondary",
+                    width="stretch",
+                )
+    if len(chosen) > shown and st.button(t("fit_more", n=len(chosen) - shown), key=f"{key}_more"):
+        st.session_state[limit_key] = shown + SUGGESTIONS_STEP
+        st.rerun()
+
+
 def render_plan_tab(pipe: Pipeline) -> None:
     """Tab 0: album name, size goal and help to reach it."""
     intro(t("plan_intro"))
@@ -1305,8 +1343,19 @@ def render_plan_tab(pipe: Pipeline) -> None:
         st.session_state["export_title"] = pipe.album_title or t("default_title")
         st.session_state["export_filename"] = album_file_name(pipe.album_title)
     left, right = st.columns(2)
-    pages = left.number_input(
-        t("plan_pages"), 1, MAX_ALBUM_PAGES, goal.pages if goal else 20, key=f"{key}_pages"
+    current_pages = goal.pages if goal else 20
+    choices = sorted({*COMMON_PAGE_COUNTS, current_pages})
+    picked = left.selectbox(
+        t("plan_pages"),
+        [*choices, OTHER_PAGE_COUNT],
+        index=choices.index(current_pages),
+        format_func=lambda n: t("plan_pages_other") if n == OTHER_PAGE_COUNT else str(n),
+        key=f"{key}_pages",
+    )
+    pages = (
+        left.number_input(t("plan_pages_custom"), 1, MAX_ALBUM_PAGES, current_pages, key=f"{key}_n")
+        if picked == OTHER_PAGE_COUNT
+        else picked
     )
     per_page = right.slider(
         t("plan_per_page"),
@@ -1346,13 +1395,12 @@ def render_plan_tab(pipe: Pipeline) -> None:
     chosen = additions or removals
     if chosen and fit.status is not FitStatus.FIT:
         label = t("fit_add_btn" if additions else "fit_remove_btn", n=len(chosen))
-        with st.expander(t("fit_preview")):
-            st.markdown("\n".join(f"- {ltr(p.rel_path)}" for p in chosen), unsafe_allow_html=True)
-        st.caption(t("fit_note"))
-        if st.button(label, key=f"{key}_fit"):
+        if st.button(label, key=f"{key}_fit", type="primary"):
             st.session_state["fit_undo"] = pipe.fit_to_goal()
             flash(t("fit_done", n=len(st.session_state["fit_undo"])))
             st.rerun()
+        render_suggestions(chosen, adding=bool(additions), key=key)
+        st.caption(t("fit_note"))
     clusters = [c for c in pipe.state.clusters if pipe.keepers(c.cluster_id)]
     event_pages = pipe.pages_per_event(pipe.album_goal.photos_per_page if pipe.album_goal else 2)
     st.dataframe(

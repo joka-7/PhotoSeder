@@ -62,3 +62,34 @@ def test_google_photos_window_opens_with_five_steps_and_links(tmp_path: Path) ->
     assert not app.exception
     assert len(app.tabs) == 5
     assert "https://takeout.google.com" in [c.value for c in app.code]
+
+
+def test_suggestions_show_photos_with_remove_buttons(tmp_path: Path) -> None:
+    # Arrange: 30 photos, every other one blurred, so about half are kept.
+    from PIL import ImageFilter
+
+    rng = np.random.default_rng(5)
+    for index in range(30):
+        pixels = (rng.random((300, 450, 3)) * 255).astype("uint8")
+        image = Image.fromarray(pixels)
+        if index % 2:
+            image = image.filter(ImageFilter.GaussianBlur(4))
+        image.save(tmp_path / f"p{index}.jpg")
+    app = AppTest.from_file(str(APP), default_timeout=120)
+    app.session_state["pending_open"] = str(tmp_path)
+    app.run()
+    kept = len(app.session_state["pipeline"].keepers())
+    assert kept > 10
+
+    # Act: ask for 8 single-photo pages, far fewer than are kept.
+    plan_pages = next(s for s in app.selectbox if s.label == "מספר עמודים")
+    plan_pages.set_value(8).run()
+    next(s for s in app.slider if s.label == "תמונות בעמוד").set_value(1).run()
+    next(b for b in app.button if b.label == "שמירת התכנון").click().run()
+
+    # Assert
+    assert not app.exception
+    remove_buttons = [b for b in app.button if b.label == "הסרה"]
+    assert remove_buttons
+    remove_buttons[0].click().run()
+    assert len(app.session_state["pipeline"].keepers()) == kept - 1
