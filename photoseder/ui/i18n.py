@@ -578,31 +578,35 @@ EN: dict[str, str] = {
     "next_done": "All steps are done. You can still change anything.",
     "gphotos_btn": "Get photos from Google Photos",
     "gphotos_title": "Photos from Google Photos",
-    "gp_tab_1": "1 · Open",
-    "gp_tab_2": "2 · Choose",
-    "gp_tab_3": "3 · Export",
+    "gp_tab_1": "1 · Choose a way",
+    "gp_tab_2": "2 · A few photos",
+    "gp_tab_3": "3 · Everything",
     "gp_tab_4": "4 · Wait",
     "gp_tab_5": "5 · Back here",
-    "gp_1": "Open Google Takeout, press **Deselect all**, then tick only **Google Photos**.",
+    "gp_1": (
+        "**A few photos or one album?** Use Google Photos itself.\n\n"
+        "**All your photos, or many albums?** Use Google's download service (it is called "
+        "Takeout and it is Google's own)."
+    ),
     "gp_2": (
-        "Only some albums? Press **All photo albums included** and pick them. "
-        "One small album? Open it in Google Photos, press the three dots, then **Download all**."
+        "In Google Photos tick the photos (or open an album), press the three dots, then "
+        "**Download**. Many photos arrive as one zip file."
     ),
     "gp_3": (
-        "Press **Next step**. Choose **link by email**, **export once**, **.zip** and the "
-        "biggest size. Then **Create export**."
+        "Press **Deselect all**, tick only **Google Photos**, then **Next step**. Choose "
+        "**link by email**, **export once**, **.zip** and the biggest size. Then **Create export**."
     ),
     "gp_4": (
-        "Google prepares the files, from minutes to a few days, and emails you. "
-        "Download every zip file."
+        "Everything but a few photos: Google prepares the files, from minutes to a few days, and "
+        "emails you. Download every zip file."
     ),
     "gp_5": (
         "Unzip them all into **one new folder**. Then press **Choose a folder…** in the "
         "sidebar and pick it."
     ),
-    "gp_open_takeout": "Open Google Takeout",
+    "gp_open_takeout": "Download everything (Google Takeout)",
     "gp_open_photos": "Open Google Photos",
-    "gp_copy": "If the button does nothing, copy the address:",
+    "gp_copy": "If a button does nothing, copy the address:",
     "guide_title": "Guide",
     "guide": """
 ### The idea
@@ -1263,28 +1267,35 @@ HE: dict[str, str] = {
     "next_done": "כל השלבים הושלמו. אפשר עדיין לשנות הכול.",
     "gphotos_btn": "הורדת תמונות מגוגל תמונות",
     "gphotos_title": "תמונות מגוגל תמונות",
-    "gp_tab_1": "1 · פתיחה",
-    "gp_tab_2": "2 · בחירה",
-    "gp_tab_3": "3 · ייצוא",
+    "gp_tab_1": "1 · בחירת דרך",
+    "gp_tab_2": "2 · כמה תמונות",
+    "gp_tab_3": "3 · הכול",
     "gp_tab_4": "4 · המתנה",
     "gp_tab_5": "5 · חזרה לכאן",
-    "gp_1": "פותחים את Google Takeout, לוחצים **ביטול הבחירה בהכול**, ומסמנים רק **Google Photos**.",
+    "gp_1": (
+        "**כמה תמונות או אלבום אחד?** משתמשים בגוגל תמונות עצמו.\n\n"
+        "**כל התמונות, או הרבה אלבומים?** משתמשים בשירות ההורדה של גוגל (קוראים לו "
+        "Takeout, והוא של גוגל עצמה)."
+    ),
     "gp_2": (
-        "רוצים רק חלק מהאלבומים? לוחצים **כל האלבומים כלולים** ובוחרים. "
-        "אלבום אחד קטן? פותחים אותו בגוגל תמונות, שלוש נקודות, **הורדת הכול**."
+        "בגוגל תמונות מסמנים את התמונות (או פותחים אלבום), לוחצים על שלוש הנקודות ואז "
+        "**הורדה**. הרבה תמונות מגיעות כקובץ zip אחד."
     ),
     "gp_3": (
-        "לוחצים **השלב הבא**. בוחרים **קישור במייל**, **ייצוא חד־פעמי**, סוג **zip.** והגודל "
-        "הגדול ביותר. ואז **יצירת ייצוא**."
+        "לוחצים **ביטול הבחירה בהכול**, מסמנים רק **Google Photos**, ואז **השלב הבא**. בוחרים "
+        "**קישור במייל**, **ייצוא חד־פעמי**, סוג **zip.** והגודל הגדול ביותר. ואז **יצירת ייצוא**."
     ),
-    "gp_4": "גוגל מכינה את הקבצים, מכמה דקות עד כמה ימים, ושולחת מייל. מורידים את כל קבצי ה־zip.",
+    "gp_4": (
+        "בהורדה של הכול: גוגל מכינה את הקבצים, מכמה דקות עד כמה ימים, ושולחת מייל. מורידים את "
+        "כל קבצי ה־zip."
+    ),
     "gp_5": (
         "פותחים את כולם ל**תיקייה חדשה אחת**. אחר כך לוחצים בסרגל הצד על **בחירת תיקייה…** "
         "ובוחרים אותה."
     ),
-    "gp_open_takeout": "פתיחת Google Takeout",
+    "gp_open_takeout": "הורדת הכול (Google Takeout)",
     "gp_open_photos": "פתיחת גוגל תמונות",
-    "gp_copy": "אם הכפתור לא עושה כלום, מעתיקים את הכתובת:",
+    "gp_copy": "אם כפתור לא עושה כלום, מעתיקים את הכתובת:",
     "guide_title": "הסבר",
     "guide": """
 ### הרעיון

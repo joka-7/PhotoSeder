@@ -1836,19 +1836,19 @@ GOOGLE_PHOTOS_URL = "https://photos.google.com"
 def render_gphotos_wizard() -> None:
     """The step-by-step window: one short step per tab, with links to Google."""
     links = {
-        0: ("gp_open_takeout", GOOGLE_TAKEOUT_URL),
-        1: ("gp_open_photos", GOOGLE_PHOTOS_URL),
-        2: ("gp_open_takeout", GOOGLE_TAKEOUT_URL),
+        0: [("gp_open_photos", GOOGLE_PHOTOS_URL), ("gp_open_takeout", GOOGLE_TAKEOUT_URL)],
+        1: [("gp_open_photos", GOOGLE_PHOTOS_URL)],
+        2: [("gp_open_takeout", GOOGLE_TAKEOUT_URL)],
     }
     labels = [t(f"gp_tab_{number}") for number in range(1, 6)]
     for index, tab in enumerate(st.tabs(labels)):
         with tab:
             st.markdown(t(f"gp_{index + 1}"))
-            if index in links:
-                label, url = links[index]
+            for label, url in links.get(index, []):
                 st.link_button(t(label), url, type="primary")
-                st.caption(t("gp_copy"))
                 st.code(url, language=None)
+            if index in links:
+                st.caption(t("gp_copy"))
 
 
 def open_gphotos_wizard() -> None:

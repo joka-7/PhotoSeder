@@ -61,7 +61,9 @@ def test_google_photos_window_opens_with_five_steps_and_links(tmp_path: Path) ->
     # Assert
     assert not app.exception
     assert len(app.tabs) == 5
-    assert "https://takeout.google.com" in [c.value for c in app.code]
+    addresses = [c.value for c in app.code]
+    assert "https://takeout.google.com" in addresses
+    assert "https://photos.google.com" in addresses
 
 
 def test_suggestions_show_photos_with_remove_buttons(tmp_path: Path) -> None:
