@@ -147,6 +147,8 @@ code { direction: ltr; unicode-bidi: embed; }
 .ps-intro, .ps-step, .ps-kpi, .ps-sub, .ps-title, .ps-name, .ps-meta,
 [data-testid="stMarkdownContainer"] { direction: rtl; text-align: right; }
 .ps-chip { direction: ltr; }
+/* windows opened with st.dialog (Google Photos steps, burst comparison) */
+[data-testid="stDialog"] [role="dialog"] { direction: rtl; text-align: right; }
 </style>
 """
 
@@ -1268,6 +1270,7 @@ def render_goal_banner(pipe: Pipeline) -> None:
 def render_plan_tab(pipe: Pipeline) -> None:
     """Tab 0: album name, size goal and help to reach it."""
     intro(t("plan_intro"))
+    render_gphotos_button("plan")
     key = f"plan_{pipe.root}"
     goal = pipe.album_goal
     name = st.text_input(
@@ -1754,6 +1757,39 @@ def render_export_section(pipe: Pipeline) -> None:
 # ---------------------------------------------------------------------- main
 
 
+GOOGLE_TAKEOUT_URL = "https://takeout.google.com"
+GOOGLE_PHOTOS_URL = "https://photos.google.com"
+
+
+def render_gphotos_wizard() -> None:
+    """The step-by-step window: one short step per tab, with links to Google."""
+    links = {
+        0: ("gp_open_takeout", GOOGLE_TAKEOUT_URL),
+        1: ("gp_open_photos", GOOGLE_PHOTOS_URL),
+        2: ("gp_open_takeout", GOOGLE_TAKEOUT_URL),
+    }
+    labels = [t(f"gp_tab_{number}") for number in range(1, 6)]
+    for index, tab in enumerate(st.tabs(labels)):
+        with tab:
+            st.markdown(t(f"gp_{index + 1}"))
+            if index in links:
+                label, url = links[index]
+                st.link_button(t(label), url, type="primary")
+                st.caption(t("gp_copy"))
+                st.code(url, language=None)
+
+
+def open_gphotos_wizard() -> None:
+    """Open the Google Photos window."""
+    st.dialog(t("gphotos_title"), width="large")(render_gphotos_wizard)()
+
+
+def render_gphotos_button(where: str) -> None:
+    """A button that opens the Google Photos window (``where`` keeps widget keys unique)."""
+    if st.button(t("gphotos_btn"), key=f"gphotos_{where}_{lang()}"):
+        open_gphotos_wizard()
+
+
 def render_welcome() -> None:
     """Landing view shown before a folder is opened."""
     st.markdown(hero_html(t("tagline")), unsafe_allow_html=True)
@@ -1762,8 +1798,7 @@ def render_welcome() -> None:
         steps_html([(t(f"step{n}_t"), t(f"step{n}_d")) for n in range(1, 5)]),
         unsafe_allow_html=True,
     )
-    with st.expander(t("gphotos_title")):
-        st.markdown(t("gphotos"))
+    render_gphotos_button("welcome")
     with st.expander(t("guide_title")):
         st.markdown(t("guide"))
 

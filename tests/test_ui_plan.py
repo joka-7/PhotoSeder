@@ -47,3 +47,18 @@ def test_album_name_becomes_a_safe_file_name() -> None:
     assert album_file_name("טיול סתיו 2026") == "טיול_סתיו_2026.html"
     assert album_file_name("a/b:c") == "a_b_c.html"
     assert album_file_name("   ", "x.html") == "x.html"
+
+
+def test_google_photos_window_opens_with_five_steps_and_links(tmp_path: Path) -> None:
+    # Arrange: the welcome screen (no folder opened yet).
+    app = AppTest.from_file(str(APP), default_timeout=120)
+    app.run()
+    assert not app.exception
+
+    # Act
+    next(b for b in app.button if b.label == "הורדת תמונות מגוגל תמונות").click().run()
+
+    # Assert
+    assert not app.exception
+    assert len(app.tabs) == 5
+    assert "https://takeout.google.com" in [c.value for c in app.code]

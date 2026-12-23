@@ -19,12 +19,9 @@ EN: dict[str, str] = {
     "language": "Language",
     "tagline": "Local-first photo culling and organizing. Nothing leaves this computer.",
     "welcome": (
-        "Find the good photos in a big folder, throw out the blurry and repeated ones, "
-        "sort them into folders and rename them by date — **100% on this computer**. "
-        "No photo, path or piece of metadata is ever sent anywhere.\n\n"
-        "**To begin**, press **Choose a folder…** in the sidebar and pick your photo "
-        "folder; it is scanned right away. Then follow the tabs from left to right. Open the **Guide** "
-        "tab for an explanation of everything on screen."
+        "Pick the good photos, drop the blurry and repeated ones, sort them into folders and "
+        "build an album. **Everything stays on this computer.**\n\n"
+        "**To begin:** press **Choose a folder…** in the sidebar."
     ),
     "folder": "Folder",
     "step1_t": "Scan & cull",
@@ -523,11 +520,7 @@ EN: dict[str, str] = {
     "tab_plan": "Plan your album",
     "pin_btn": "Pin",
     "pin_help": "Keep this photo by hand: it is never dropped automatically, even when the album is trimmed to size.",
-    "plan_intro": (
-        "Start here. Give the album a name and decide how big it is: how many pages and how many "
-        "photos on each page. PhotoSeder then tells you how many photos to keep and helps you "
-        "get to that number."
-    ),
+    "plan_intro": "Name the album, then choose its pages and photos per page.",
     "plan_name": "Album name",
     "plan_name_help": "Shown on the cover and used in the file names.",
     "plan_pages": "Number of pages",
@@ -562,27 +555,33 @@ EN: dict[str, str] = {
     "next_album": "Next: build the album in tab 3.",
     "next_export": "Next: export the album in tab 4.",
     "next_done": "All steps are done. You can still change anything.",
-    "gphotos_title": "Getting your photos out of Google Photos",
-    "gphotos": """
-Google keeps your photos online; PhotoSeder works on a folder on this computer. The official way
-to get everything is **Google Takeout**:
-
-1. Open `takeout.google.com` and sign in.
-2. Press **Deselect all**, then scroll to **Google Photos** and tick it. Use *All photo albums
-   included* to choose only some albums.
-3. Press **Next step**. Choose **Send download link via email**, **Export once**, the **.zip**
-   type, and the biggest file size, so you get fewer files.
-4. Press **Create export**. Preparing it can take from a few minutes to a few days; Google emails
-   you when it is ready.
-5. Download every zip file and **unzip them all into one new folder**.
-6. Open PhotoSeder, press **Choose a folder…** and pick that folder.
-
-For one small album, open the album in Google Photos, press the three dots and choose
-**Download all**.
-
-Good to know: the export has small side files (.json) next to the photos; PhotoSeder ignores them.
-Some edited photos may lack their capture date, so look at the day folders once.
-""",
+    "gphotos_btn": "Get photos from Google Photos",
+    "gphotos_title": "Photos from Google Photos",
+    "gp_tab_1": "1 · Open",
+    "gp_tab_2": "2 · Choose",
+    "gp_tab_3": "3 · Export",
+    "gp_tab_4": "4 · Wait",
+    "gp_tab_5": "5 · Back here",
+    "gp_1": "Open Google Takeout, press **Deselect all**, then tick only **Google Photos**.",
+    "gp_2": (
+        "Only some albums? Press **All photo albums included** and pick them. "
+        "One small album? Open it in Google Photos, press the three dots, then **Download all**."
+    ),
+    "gp_3": (
+        "Press **Next step**. Choose **link by email**, **export once**, **.zip** and the "
+        "biggest size. Then **Create export**."
+    ),
+    "gp_4": (
+        "Google prepares the files, from minutes to a few days, and emails you. "
+        "Download every zip file."
+    ),
+    "gp_5": (
+        "Unzip them all into **one new folder**. Then press **Choose a folder…** in the "
+        "sidebar and pick it."
+    ),
+    "gp_open_takeout": "Open Google Takeout",
+    "gp_open_photos": "Open Google Photos",
+    "gp_copy": "If the button does nothing, copy the address:",
     "guide_title": "Guide",
     "guide": """
 ### The idea
@@ -702,12 +701,9 @@ HE: dict[str, str] = {
     "language": "שפה",
     "tagline": "ניפוי וסידור תמונות. הכול נשאר על המחשב שלך.",
     "welcome": (
-        "מצאו את התמונות הטובות בתיקייה גדולה, זרקו את המטושטשות והחוזרות, מיינו אותן "
-        "לתיקיות ושנו את השמות שלהן לפי תאריך — **הכול על המחשב שלכם**. שום תמונה, "
-        "נתיב או מידע אחר לא נשלחים לשום מקום.\n\n"
-        "**בשביל להתחיל**, לחצו בסרגל הצד על **בחירת תיקייה…** ובחרו את תיקיית "
-        "התמונות. הסריקה מתחילה מיד. אחר כך עברו על הלשוניות לפי הסדר. בלשונית **הסבר** יש "
-        "הסבר על כל מה שרואים על המסך."
+        "בוחרים את התמונות הטובות, זורקים את המטושטשות והחוזרות, ממיינים לתיקיות ובונים אלבום. "
+        "**הכול נשאר על המחשב.**\n\n"
+        "**בשביל להתחיל:** לוחצים בסרגל הצד על **בחירת תיקייה…**"
     ),
     "folder": "תיקייה",
     "step1_t": "סריקה וניפוי",
@@ -1188,10 +1184,7 @@ HE: dict[str, str] = {
     "tab_plan": "תכנון האלבום",
     "pin_btn": "נעילה",
     "pin_help": "משאיר את התמונה ידנית: היא לא תיפול אוטומטית, גם כשמקצרים את האלבום לגודל שבחרתם.",
-    "plan_intro": (
-        "מתחילים כאן. נותנים שם לאלבום ומחליטים כמה גדול הוא יהיה: כמה עמודים וכמה תמונות "
-        "בכל עמוד. אחרי זה PhotoSeder אומר לכם כמה תמונות כדאי להשאיר, ועוזר להגיע למספר הזה."
-    ),
+    "plan_intro": "נותנים שם לאלבום, ובוחרים כמה עמודים וכמה תמונות בכל עמוד.",
     "plan_name": "שם האלבום",
     "plan_name_help": "יופיע על השער ובשמות הקבצים.",
     "plan_pages": "מספר עמודים",
@@ -1226,26 +1219,30 @@ HE: dict[str, str] = {
     "next_album": "הצעד הבא: לבנות את האלבום בלשונית 3.",
     "next_export": "הצעד הבא: לייצא את האלבום בלשונית 4.",
     "next_done": "כל השלבים הושלמו. אפשר עדיין לשנות הכול.",
-    "gphotos_title": "איך מוציאים את התמונות מגוגל תמונות",
-    "gphotos": """
-גוגל שומרת את התמונות באינטרנט, ו־PhotoSeder עובד על תיקייה במחשב הזה. הדרך הרשמית להוציא
-הכול היא **Google Takeout**:
-
-1. נכנסים ל־`takeout.google.com` ומתחברים.
-2. לוחצים **ביטול הבחירה בהכול**, גוללים אל **Google Photos** ומסמנים אותו. דרך *כל האלבומים
-   כלולים* אפשר לבחור רק חלק מהאלבומים.
-3. לוחצים **השלב הבא**. בוחרים **שליחת קישור להורדה באימייל**, **ייצוא חד־פעמי**, סוג
-   **zip.** והגודל הגדול ביותר, כדי לקבל פחות קבצים.
-4. לוחצים **יצירת ייצוא**. ההכנה לוקחת בין כמה דקות לכמה ימים, וגוגל שולחת מייל כשהיא מוכנה.
-5. מורידים את כל קבצי ה־zip ו**פותחים את כולם לתיקייה חדשה אחת**.
-6. פותחים את PhotoSeder, לוחצים **בחירת תיקייה…** ובוחרים את התיקייה הזאת.
-
-לאלבום קטן אחד: פותחים אותו בגוגל תמונות, לוחצים על שלוש הנקודות ובוחרים
-**הורדת הכול**.
-
-טוב לדעת: בייצוא יש קבצי עזר קטנים (json.) ליד התמונות, ו־PhotoSeder מתעלם מהם. בחלק
-מהתמונות שנערכו חסר תאריך צילום, ולכן כדאי להציץ פעם אחת בתיקיות הימים.
-""",
+    "gphotos_btn": "הורדת תמונות מגוגל תמונות",
+    "gphotos_title": "תמונות מגוגל תמונות",
+    "gp_tab_1": "1 · פתיחה",
+    "gp_tab_2": "2 · בחירה",
+    "gp_tab_3": "3 · ייצוא",
+    "gp_tab_4": "4 · המתנה",
+    "gp_tab_5": "5 · חזרה לכאן",
+    "gp_1": "פותחים את Google Takeout, לוחצים **ביטול הבחירה בהכול**, ומסמנים רק **Google Photos**.",
+    "gp_2": (
+        "רוצים רק חלק מהאלבומים? לוחצים **כל האלבומים כלולים** ובוחרים. "
+        "אלבום אחד קטן? פותחים אותו בגוגל תמונות, שלוש נקודות, **הורדת הכול**."
+    ),
+    "gp_3": (
+        "לוחצים **השלב הבא**. בוחרים **קישור במייל**, **ייצוא חד־פעמי**, סוג **zip.** והגודל "
+        "הגדול ביותר. ואז **יצירת ייצוא**."
+    ),
+    "gp_4": "גוגל מכינה את הקבצים, מכמה דקות עד כמה ימים, ושולחת מייל. מורידים את כל קבצי ה־zip.",
+    "gp_5": (
+        "פותחים את כולם ל**תיקייה חדשה אחת**. אחר כך לוחצים בסרגל הצד על **בחירת תיקייה…** "
+        "ובוחרים אותה."
+    ),
+    "gp_open_takeout": "פתיחת Google Takeout",
+    "gp_open_photos": "פתיחת גוגל תמונות",
+    "gp_copy": "אם הכפתור לא עושה כלום, מעתיקים את הכתובת:",
     "guide_title": "הסבר",
     "guide": """
 ### הרעיון
