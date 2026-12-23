@@ -9,7 +9,6 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
-from datetime import date
 from enum import StrEnum
 
 from photoseder.domain.enums import RejectionCategory
@@ -104,20 +103,20 @@ def assess(selected: int, goal: AlbumGoal, estimated_pages: int) -> AlbumFit:
     return AlbumFit(selected, goal.target_photos, status, estimated_pages)
 
 
-def spread_quota(counts: dict[date, int], target: int, caps: dict[date, int]) -> dict[date, int]:
-    """Share ``target`` photos between days in proportion to how many each day has now.
+def spread_quota(counts: dict[str, int], target: int, caps: dict[str, int]) -> dict[str, int]:
+    """Share ``target`` photos between days or events in proportion to how many each day has now.
 
     Every day keeps at least one photo while there is room, no day gets more
     than ``caps`` (the photos it could offer), and the total is as close to
     ``target`` as the caps allow.
 
     Args:
-        counts: Photos kept per day today.
+        counts: Photos kept per day (or event) today.
         target: Photos the album needs in total.
         caps: Most photos each day can contribute.
 
     Returns:
-        ``day -> how many to keep``.
+        ``key -> how many to keep``.
     """
     days = sorted(counts)
     quota = {day: 0 for day in days}

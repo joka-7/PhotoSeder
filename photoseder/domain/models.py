@@ -565,6 +565,9 @@ class OrganizeOptions:
             pipeline from the album.
         page_positions: ``BY_PAGE`` only: ``photo_id -> 1-based position on its
             page``; used for the ``NN_`` prefix.
+        custom_names: ``RENAME_BY_DATE`` only: ``photo_id -> new file name`` (without
+            the extension). When given, only those photos are renamed, to exactly
+            these names, instead of by date.
     """
 
     max_per_folder: int | None = None
@@ -574,6 +577,7 @@ class OrganizeOptions:
     number_in_page: bool = False
     page_folders: dict[str, str] = field(default_factory=dict)
     page_positions: dict[str, int] = field(default_factory=dict)
+    custom_names: dict[str, str] = field(default_factory=dict)
 
 
 @dataclass(slots=True)

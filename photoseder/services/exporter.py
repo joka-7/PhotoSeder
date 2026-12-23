@@ -177,6 +177,9 @@ _TEMPLATE = """<!DOCTYPE html>
   .grid_9 { grid-template: repeat(3, 1fr) / repeat(3, 1fr); }
   .grid_10 { grid-template: repeat(2, 1fr) / repeat(5, 1fr); }
   .grid_12 { grid-template: repeat(3, 1fr) / repeat(4, 1fr); }
+  .spread { display: flex; justify-content: center;
+    direction: {{ 'rtl' if lang == 'he' else 'ltr' }}; }
+  .spread .page { margin-left: 0; margin-right: 0; }
   .cell { position: relative; min-width: 0; min-height: 0; overflow: hidden; }
   .cell img { position: absolute; inset: 0; width: 100%; height: 100%; display: block;
     object-fit: {{ 'cover' if crop_to_fill else 'contain' }}; object-position: center 35%; }
@@ -201,6 +204,7 @@ _TEMPLATE = """<!DOCTYPE html>
     html, body { background: #fff; }
     .page { margin: 0; box-shadow: none; }
     .page:last-child { break-after: auto; page-break-after: auto; }
+    .spread { display: block; }
     .badge { display: none; }
   }
 </style>
@@ -213,7 +217,9 @@ _TEMPLATE = """<!DOCTYPE html>
   <p dir="auto">{{ cover.subtitle }}</p>
 </section>
 {% endif %}
-{% for page in pages %}
+{% for group in groups %}
+<div class="spread">
+{% for page in group %}
 <section class="page">
   {% if page.chapter_title %}<h2 class="chapter" dir="auto">{{ page.chapter_title }}</h2>{% endif %}
   <div class="grid {{ page.template }}">
@@ -227,6 +233,8 @@ _TEMPLATE = """<!DOCTYPE html>
   </div>
   {% if page.number %}<div class="folio">{{ page.number }}</div>{% endif %}
 </section>
+{% endfor %}
+</div>
 {% endfor %}
 </body>
 </html>
@@ -485,14 +493,34 @@ class HtmlAlbumExporter:
             lang=options.language,
             page_w=page_w,
             page_h=page_h,
-            fit_w=94 if standalone else 100,
+            fit_w=(47 if options.spreads else 94) if standalone else 100,
             fit_h=10_000 if standalone else 100,
             page_gap=8 if standalone else 0,
             desk_color="#3b3f45" if standalone else "transparent",
             crop_to_fill=options.crop_to_fill,
             cover=cover,
-            pages=rendered_pages,
+            groups=self._group_pages(rendered_pages, options),
         )
+
+    @staticmethod
+    def _group_pages(pages: list[dict[str, object]], options: ExportOptions) -> list[list[dict]]:
+        """Arrange pages as single pages, or as two-page spreads with optional lone ends."""
+        if not options.spreads:
+            return [[page] for page in pages]
+        groups: list[list[dict]] = []
+        start, end = 0, len(pages)
+        if options.lone_first and pages:
+            groups.append([pages[0]])
+            start = 1
+        last = None
+        if options.lone_last and end > start:
+            end -= 1
+            last = pages[end]
+        middle = pages[start:end]
+        groups.extend(middle[i : i + 2] for i in range(0, len(middle), 2))
+        if last is not None:
+            groups.append([last])
+        return groups
 
     @staticmethod
     def _cover_subtitle(photos: Sequence[PhotoItem], language: str = "en") -> str:

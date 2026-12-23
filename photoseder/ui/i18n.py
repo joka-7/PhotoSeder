@@ -84,8 +84,7 @@ EN: dict[str, str] = {
     ),
     "exposure_gate": "Reject below exposure score",
     "exposure_gate_help": (
-        "Rejects photos that are far too dark or too bright, even if they are sharp. "
-        "Default 0.40."
+        "Rejects photos that are far too dark or too bright, even if they are sharp. Default 0.40."
     ),
     "hero": "Full page from score",
     "hero_help": (
@@ -489,6 +488,33 @@ EN: dict[str, str] = {
     "crop": "Crop photos to fill their frame",
     "crop_help": "Off: whole photos are shown with white space around them.",
     "cover": "Add a cover page",
+    "rename_header": "Change photo names",
+    "rename_text": "Give a photo a name you choose, or name a whole group: a name and a running number.",
+    "rename_mode": "What to rename",
+    "rename_mode_one": "One photo",
+    "rename_mode_many": "Many photos",
+    "rename_pick": "Photo",
+    "rename_new": "New name (without .jpg)",
+    "rename_prefix": "Name for all (for example Paris)",
+    "rename_start": "First number",
+    "rename_only_kept": "Only the photos I kept",
+    "rename_need_prefix": "Type a name, for example Paris, and you will get Paris_001, Paris_002...",
+    "rename_same": "Nothing to change: the names are already like this.",
+    "rename_will": "{n} files will be renamed:",
+    "rename_col_old": "Name now",
+    "rename_col_new": "New name",
+    "rename_more": "And {n} more.",
+    "rename_btn": "Rename",
+    "rename_done": "{n} files renamed.",
+    "rename_undone": "The names were restored.",
+    "spreads": "Show two pages together",
+    "spreads_help": "Like an open book: two pages side by side on the screen. Printing is not affected.",
+    "lone_first": "First page alone",
+    "lone_last": "Last page alone",
+    "fit_unit": "Choose by",
+    "fit_unit_day": "Whole days",
+    "fit_unit_event": "Parts of a day",
+    "event_col": "Part of a day",
     "export_btn": "Export the album (HTML)",
     "rendering": "Building the album...",
     "export_failed": "Export failed: {error}",
@@ -534,7 +560,7 @@ EN: dict[str, str] = {
     "tab_plan": "Plan your album",
     "tab_fit": "Pick how many",
     "plan_summary": "{pages} pages x {per} photos = {needed} photos needed. Kept so far: {kept}.",
-    "plan_next_fit": "Next: the \"Pick how many\" tab helps you reach that number.",
+    "plan_next_fit": 'Next: the "Pick how many" tab helps you reach that number.',
     "fit_needs_plan": "First set the album size in the previous tab.",
     "fit_mode": "How do you want to choose?",
     "fit_mode_days": "By days",
@@ -804,9 +830,7 @@ HE: dict[str, str] = {
         "תמונות מתחת למספר הזה נפסלות. ברירת מחדל 0.40."
     ),
     "exposure_gate": "פסילה מתחת לציון חשיפה",
-    "exposure_gate_help": (
-        "פוסל תמונות כהות מדי או בהירות מדי, גם אם הן חדות. ברירת מחדל 0.40."
-    ),
+    "exposure_gate_help": ("פוסל תמונות כהות מדי או בהירות מדי, גם אם הן חדות. ברירת מחדל 0.40."),
     "hero": "עמוד שלם מציון",
     "hero_help": "באלבום, נוף או דיוקן עם הציון הזה ומעלה מקבלים עמוד שלם לעצמם.",
     "hero_print": "עמוד שלם דורש ציון הדפסה של לפחות",
@@ -834,8 +858,7 @@ HE: dict[str, str] = {
     ),
     "gap": "אירוע חדש אחרי הפסקה של (שעות)",
     "gap_help": (
-        "הפסקה כזו בין שתי תמונות פותחת אירוע חדש. אירועים משמשים לתיקיות "
-        "ולפרקים באלבום."
+        "הפסקה כזו בין שתי תמונות פותחת אירוע חדש. אירועים משמשים לתיקיות ולפרקים באלבום."
     ),
     "rescored": (
         "ההגדרות הוחלו: {n} תמונות חושבו מחדש מתוך מדידות שנשמרו (בלי לקרוא שוב אף תמונה). "
@@ -876,8 +899,7 @@ HE: dict[str, str] = {
     "rej_quality_help": "מטושטשות מדי, כהות או בהירות מדי, או עם ציון כללי נמוך.",
     "rej_dups": "נפסלו: חוזרות",
     "rej_dups_help": (
-        "נשארה במקומן תמונה דומה מאוד שקיבלה ציון טוב יותר. "
-        "זה הסרת הצילומים החוזרים."
+        "נשארה במקומן תמונה דומה מאוד שקיבלה ציון טוב יותר. זה הסרת הצילומים החוזרים."
     ),
     "rej_manual": "נפסלו על ידכם",
     "rej_manual_help": "תמונות שפסלתם ידנית.",
@@ -1039,8 +1061,7 @@ HE: dict[str, str] = {
     ),
     "mode_fixed_rename": "שינוי שם תמיד מתבצע במקום, אז סוג הפעולה על הקבצים לא משפיע.",
     "mode_cull_note": (
-        "הפרדה רגילה משתמשת בהעברה. בהעתקה או בקישור קשיח התמונות שנפסלו "
-        "נשארות גם בתיקייה הראשית."
+        "הפרדה רגילה משתמשת בהעברה. בהעתקה או בקישור קשיח התמונות שנפסלו נשארות גם בתיקייה הראשית."
     ),
     "mode_safe": "קבצים קיימים אף פעם לא נדרסים; במקרה של התנגשות השם מקבל `_1` בסוף.",
     "options": "אפשרויות",
@@ -1065,9 +1086,7 @@ HE: dict[str, str] = {
     ),
     "compare_btn": "השוואה לתמונה שנשארה",
     "compare_title": "איזו להשאיר?",
-    "compare_help": (
-        "אלה צילומים מאותה רצף. התמונה מימין נשארה עכשיו. בחרו את זו שאתם מעדיפים."
-    ),
+    "compare_help": ("אלה צילומים מאותה רצף. התמונה מימין נשארה עכשיו. בחרו את זו שאתם מעדיפים."),
     "compare_kept": "נשארה עכשיו",
     "compare_other": "נפסלה",
     "compare_sharp": "חדות {value}",
@@ -1193,6 +1212,33 @@ HE: dict[str, str] = {
     "crop": "לחתוך תמונות כדי למלא את המסגרת",
     "crop_help": "כבוי: מוצגת התמונה כולה עם רווח לבן סביבה.",
     "cover": "להוסיף עמוד שער",
+    "rename_header": "שינוי שמות של תמונות",
+    "rename_text": "אפשר לתת לתמונה אחת שם לפי בחירתכם, או לתת שם לקבוצה שלמה: שם ומספר רץ.",
+    "rename_mode": "מה לשנות",
+    "rename_mode_one": "תמונה אחת",
+    "rename_mode_many": "הרבה תמונות",
+    "rename_pick": "תמונה",
+    "rename_new": "שם חדש (בלי הסיומת)",
+    "rename_prefix": "שם לכולן (למשל פריז)",
+    "rename_start": "מספר ראשון",
+    "rename_only_kept": "רק התמונות שנשארו",
+    "rename_need_prefix": "כתבו שם, למשל פריז, ותקבלו פריז_001, פריז_002...",
+    "rename_same": "אין מה לשנות: השמות כבר כך.",
+    "rename_will": "{n} קבצים ישנו שם:",
+    "rename_col_old": "השם עכשיו",
+    "rename_col_new": "השם החדש",
+    "rename_more": "ועוד {n}.",
+    "rename_btn": "לשנות שמות",
+    "rename_done": "שונו שמות של {n} קבצים.",
+    "rename_undone": "השמות הוחזרו.",
+    "spreads": "להציג שני עמודים יחד",
+    "spreads_help": "כמו ספר פתוח: שני עמודים זה ליד זה במסך. ההדפסה לא משתנה.",
+    "lone_first": "העמוד הראשון לבד",
+    "lone_last": "העמוד האחרון לבד",
+    "fit_unit": "לבחור לפי",
+    "fit_unit_day": "ימים שלמים",
+    "fit_unit_event": "חלקי יום",
+    "event_col": "חלק מהיום",
     "export_btn": "ייצוא האלבום (HTML)",
     "rendering": "בונה את האלבום...",
     "export_failed": "הייצוא נכשל: {error}",
@@ -1238,7 +1284,7 @@ HE: dict[str, str] = {
     "tab_plan": "תכנון האלבום",
     "tab_fit": "כמה תמונות לבחור",
     "plan_summary": "{pages} עמודים × {per} תמונות = {needed} תמונות. נשארו עד עכשיו: {kept}.",
-    "plan_next_fit": "הצעד הבא: בלשונית \"כמה תמונות לבחור\" מגיעים למספר הזה.",
+    "plan_next_fit": 'הצעד הבא: בלשונית "כמה תמונות לבחור" מגיעים למספר הזה.',
     "fit_needs_plan": "קודם קובעים את גודל האלבום בלשונית הקודמת.",
     "fit_mode": "איך רוצים לבחור?",
     "fit_mode_days": "לפי ימים",

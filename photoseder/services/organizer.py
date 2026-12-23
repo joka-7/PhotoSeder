@@ -159,7 +159,15 @@ class FolderOrganizer:
                 placed.append((photo, target_dir, source))
                 continue
 
-            name = _dated_name(photo, options.keep_original_name) if rename else source.name
+            if renaming and options.custom_names:
+                chosen = options.custom_names.get(photo.photo_id)
+                if chosen is None:
+                    continue
+                name = _safe_folder_name(chosen) + source.suffix.lower()
+            elif rename:
+                name = _dated_name(photo, options.keep_original_name)
+            else:
+                name = source.name
             position = options.page_positions.get(photo.photo_id)
             if options.number_in_page and position is not None:
                 name = f"{position:02d}_{name}"
@@ -384,9 +392,9 @@ class FolderOrganizer:
         """
         destination = candidate
         counter = 0
-        while (
-            os.path.lexists(destination) and destination != own
-        ) or os.path.normcase(str(destination)) in claimed:
+        while (os.path.lexists(destination) and destination != own) or os.path.normcase(
+            str(destination)
+        ) in claimed:
             counter += 1
             destination = candidate.with_name(f"{candidate.stem}_{counter}{candidate.suffix}")
         return destination

@@ -27,6 +27,7 @@ import dataclasses
 import html
 import re
 import sys
+from datetime import date
 from pathlib import Path
 
 import streamlit as st
@@ -54,6 +55,7 @@ from photoseder.domain.models import (  # noqa: E402
 )
 from photoseder.orchestrator.pipeline import (  # noqa: E402
     DEFAULT_ALBUM_FILENAME,
+    GroupBy,
     Pipeline,
 )
 from photoseder.services.album_planner import (  # noqa: E402
@@ -1108,6 +1110,73 @@ def organize_options(strategy: OrganizationStrategy) -> OrganizeOptions:
     )
 
 
+def render_rename_section(pipe: Pipeline) -> None:
+    """Rename photos: one by one, or a whole group with a name and a running number."""
+    st.subheader(t("rename_header"))
+    st.caption(t("rename_text"))
+    mode = st.radio(
+        t("rename_mode"),
+        ["one", "many"],
+        format_func=lambda value: t(f"rename_mode_{value}"),
+        horizontal=True,
+        key=lk("rename_mode"),
+    )
+    if mode == "one":
+        photos = sorted(pipe.state.photos.values(), key=lambda p: (p.captured_at, p.rel_path))
+        if not photos:
+            return
+        chosen = st.selectbox(
+            t("rename_pick"),
+            photos,
+            format_func=lambda p: p.rel_path,
+            key=lk("rename_pick"),
+        )
+        new_stem = st.text_input(
+            t("rename_new"), value=Path(chosen.name).stem, key=f"rename_one_{chosen.photo_id}"
+        )
+        names = {chosen.photo_id: new_stem.strip()} if new_stem.strip() else {}
+    else:
+        cols = st.columns([3, 2, 2])
+        prefix = cols[0].text_input(t("rename_prefix"), value="", key="rename_prefix")
+        start = int(cols[1].number_input(t("rename_start"), 1, 100_000, 1, key="rename_start"))
+        only_kept = cols[2].checkbox(t("rename_only_kept"), value=True, key="rename_only_kept")
+        if not prefix.strip():
+            st.info(t("rename_need_prefix"))
+            return
+        names = pipe.numbered_names(prefix, only_kept=only_kept, start=start)
+    if not names:
+        return
+    plan = pipe.preview_rename(names)
+    if not plan:
+        st.info(t("rename_same"))
+        return
+    st.markdown(t("rename_will", n=len(plan)))
+    st.dataframe(
+        [
+            {
+                t("rename_col_old"): Path(tx.source).name,
+                t("rename_col_new"): Path(tx.destination).name,
+            }
+            for tx in plan[:200]
+        ],
+        width="stretch",
+        hide_index=True,
+    )
+    if len(plan) > 200:
+        st.caption(t("rename_more", n=len(plan) - 200))
+    buttons = st.columns(2)
+    if buttons[0].button(t("rename_btn"), type="primary", key="rename_go"):
+        batch = pipe.rename_photos(names)
+        flash(t("rename_done", n=batch.executed_count))
+        st.rerun()
+    if buttons[1].button(
+        t("undo_btn"), disabled=not pipe.can_undo_organization(), key="rename_undo"
+    ):
+        pipe.undo_last_organization()
+        flash(t("rename_undone"))
+        st.rerun()
+
+
 def render_organize_tab(pipe: Pipeline) -> None:
     """Tab 2: folder organization with dry run, undo and EXIF tagging."""
     intro(t("org_intro"))
@@ -1208,6 +1277,9 @@ def render_organize_tab(pipe: Pipeline) -> None:
                 width="stretch",
                 hide_index=True,
             )
+
+    st.divider()
+    render_rename_section(pipe)
 
     st.divider()
     st.subheader(t("exif_header"))
@@ -1422,34 +1494,49 @@ def render_fit_tab(pipe: Pipeline) -> None:
 
 
 def render_fit_by_days(pipe: Pipeline, key: str) -> None:
-    """One row per day: how many photos it has now and how many to keep."""
+    """One row per day (or per part of a day): photos now and how many to keep."""
+    by = GroupBy(
+        st.radio(
+            t("fit_unit"),
+            [unit.value for unit in GroupBy],
+            format_func=lambda value: t(f"fit_unit_{value}"),
+            horizontal=True,
+            key=lk(f"{key}_unit"),
+        )
+    )
     st.caption(t("fit_days_help"))
-    days = pipe.day_overview()
-    suggested = pipe.suggested_day_quotas()
+    units = pipe.unit_overview(by)
+    suggested = pipe.suggested_quotas(by)
     head = st.columns([4, 2, 2, 2])
-    for column, label in zip(head, ("day_col", "day_now", "day_max", "day_keep"), strict=True):
+    heads = ("day_col" if by is GroupBy.DAY else "event_col", "day_now", "day_max", "day_keep")
+    for column, label in zip(head, heads, strict=True):
         column.markdown(f"**{t(label)}**")
-    for info in days:
+    for info in units:
         name, now, most, keep = st.columns([4, 2, 2, 2])
-        name.write(day_label(info.day, lang()))
+        name.write(
+            day_label(date.fromisoformat(info.key), lang())
+            if by is GroupBy.DAY
+            else event_label(info.title, lang())
+        )
         now.write(str(info.kept))
         most.write(str(info.available))
         keep.number_input(
             t("day_keep"),
             0,
             max(info.available, 0),
-            min(suggested.get(info.day, info.kept), info.available),
-            key=f"{key}_day_{info.day}",
+            min(suggested.get(info.key, info.kept), info.available),
+            key=f"{key}_{by.value}_{info.key}",
             label_visibility="collapsed",
         )
     quotas = {
-        info.day: int(st.session_state.get(f"{key}_day_{info.day}", info.kept)) for info in days
+        info.key: int(st.session_state.get(f"{key}_{by.value}_{info.key}", info.kept))
+        for info in units
     }
     st.markdown(t("day_total", total=sum(quotas.values()), target=suggested_total(pipe)))
-    if st.button(t("day_apply"), type="primary", key=f"{key}_apply_days"):
-        st.session_state["fit_undo"] = pipe.apply_day_quotas(quotas)
-        for info in days:
-            st.session_state.pop(f"{key}_day_{info.day}", None)
+    if st.button(t("day_apply"), type="primary", key=f"{key}_apply_units"):
+        st.session_state["fit_undo"] = pipe.apply_quotas(quotas, by)
+        for info in units:
+            st.session_state.pop(f"{key}_{by.value}_{info.key}", None)
         flash(t("fit_done", n=len(st.session_state["fit_undo"])))
         st.rerun()
     st.caption(t("fit_note"))
@@ -1582,6 +1669,9 @@ def export_options() -> ExportOptions:
         print_dpi=int(st.session_state.get("export_dpi", 300)),
         captions=st.session_state.get("export_captions", False),
         quality_badges=st.session_state.get("export_badges", False),
+        spreads=st.session_state.get("export_spreads", False),
+        lone_first=st.session_state.get("export_lone_first", True),
+        lone_last=st.session_state.get("export_lone_last", False),
         language=lang(),
     )
 
@@ -1841,6 +1931,17 @@ def render_export_section(pipe: Pipeline) -> None:
     extras[0].selectbox(t("print_dpi"), [300, 150], key="export_dpi", help=t("print_dpi_help"))
     extras[1].checkbox(t("captions"), value=False, key="export_captions")
     extras[2].checkbox(t("badges"), value=False, key="export_badges", help=t("badges_help"))
+
+    spread_cols = st.columns(3)
+    spreads = spread_cols[0].checkbox(
+        t("spreads"), value=False, key="export_spreads", help=t("spreads_help")
+    )
+    spread_cols[1].checkbox(
+        t("lone_first"), value=True, key="export_lone_first", disabled=not spreads
+    )
+    spread_cols[2].checkbox(
+        t("lone_last"), value=False, key="export_lone_last", disabled=not spreads
+    )
 
     render_print_quality(pipe)
 

@@ -33,7 +33,7 @@ from collections import Counter
 from collections.abc import Callable, Sequence
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass, field
-from datetime import date
+from enum import StrEnum
 from pathlib import Path
 
 from photoseder.domain.enums import (
@@ -181,17 +181,26 @@ class DashboardStats:
     average_score: float = 0.0
 
 
+class GroupBy(StrEnum):
+    """What the album size is split by."""
+
+    DAY = "day"
+    EVENT = "event"
+
+
 @dataclass(frozen=True, slots=True)
-class DayInfo:
-    """One day of the library.
+class UnitInfo:
+    """One day or one event of the library.
 
     Attributes:
-        day: The calendar day.
-        kept: Photos of that day that are kept now.
-        available: Photos the day could offer (kept ones plus restorable ones).
+        key: ``YYYY-MM-DD`` for a day, the cluster id for an event.
+        title: ``YYYY-MM-DD`` for a day, the event title for an event.
+        kept: Photos of the unit that are kept now.
+        available: Photos the unit could offer (kept ones plus restorable ones).
     """
 
-    day: date
+    key: str
+    title: str
     kept: int
     available: int
 
@@ -605,6 +614,34 @@ class Pipeline:
         self.save()
         return batch
 
+    def numbered_names(
+        self, prefix: str, *, only_kept: bool = True, start: int = 1
+    ) -> dict[str, str]:
+        """New names ``prefix_001``, ``prefix_002``... in time order (``photo_id -> name``)."""
+        chosen = sorted(
+            (p for p in self._state.photos.values() if p.is_selected or not only_kept),
+            key=lambda p: (p.captured_at, p.rel_path),
+        )
+        width = max(3, len(str(start + len(chosen))))
+        stem = prefix.strip() or "Photo"
+        return {p.photo_id: f"{stem}_{start + i:0{width}d}" for i, p in enumerate(chosen)}
+
+    def preview_rename(self, names: dict[str, str]) -> list[FileTransaction]:
+        """Dry run of renaming photos to exactly the given names."""
+        return self.preview_organization(
+            OrganizationStrategy.RENAME_BY_DATE,
+            FileActionMode.MOVE,
+            OrganizeOptions(custom_names=names),
+        )
+
+    def rename_photos(self, names: dict[str, str]) -> OperationBatch:
+        """Rename photos to exactly the given names. It is journaled, so it can be undone."""
+        return self.execute_organization(
+            OrganizationStrategy.RENAME_BY_DATE,
+            FileActionMode.MOVE,
+            OrganizeOptions(custom_names=names),
+        )
+
     def can_undo_organization(self) -> bool:
         """``True`` when there is an organization batch to undo."""
         return self._organizer.can_undo()
@@ -827,48 +864,67 @@ class Pipeline:
             return suggest_additions(self._state.photos.values(), -diff), []
         return [], suggest_removals(keepers, diff)
 
-    def day_overview(self) -> list[DayInfo]:
-        """Kept photos and available photos for every day, oldest first."""
-        kept: dict[date, int] = {}
-        available: dict[date, int] = {}
+    def unit_overview(self, by: GroupBy) -> list[UnitInfo]:
+        """Kept and available photos per day or per event, in time order.
+
+        An *event* is a part of a day (morning, afternoon...), see ``EventCluster``.
+        """
+        kept: dict[str, int] = {}
+        available: dict[str, int] = {}
         for photo in self._state.photos.values():
-            day = photo.captured_at.date()
+            key = self._unit_key(photo, by)
             if photo.is_selected:
-                kept[day] = kept.get(day, 0) + 1
+                kept[key] = kept.get(key, 0) + 1
             if photo.is_selected or (
                 not photo.selection_locked
                 and photo.rejection_category is not RejectionCategory.DUPLICATE
             ):
-                available[day] = available.get(day, 0) + 1
-        return [DayInfo(day, kept.get(day, 0), available[day]) for day in sorted(available)]
+                available[key] = available.get(key, 0) + 1
+        if by is GroupBy.DAY:
+            order = sorted(available)
+            titles = {key: key for key in order}
+        else:
+            order = [c.cluster_id for c in self._state.clusters if c.cluster_id in available]
+            order += sorted(set(available) - set(order))
+            titles = {
+                key: (c.title if (c := self._state.cluster_by_id(key)) else key) for key in order
+            }
+        return [UnitInfo(key, titles[key], kept.get(key, 0), available[key]) for key in order]
 
-    def suggested_day_quotas(self) -> dict[date, int]:
-        """A proportional split of the album goal between days (empty without a goal)."""
+    @staticmethod
+    def _unit_key(photo: PhotoItem, by: GroupBy) -> str:
+        """The day (``YYYY-MM-DD``) or event id a photo belongs to."""
+        if by is GroupBy.DAY:
+            return photo.captured_at.date().isoformat()
+        return photo.cluster_id or ""
+
+    def suggested_quotas(self, by: GroupBy) -> dict[str, int]:
+        """A proportional split of the album goal between days or events (empty without a goal)."""
         goal = self.album_goal
         if goal is None:
             return {}
-        days = self.day_overview()
+        units = self.unit_overview(by)
         return spread_quota(
-            {d.day: d.kept for d in days}, goal.target_photos, {d.day: d.available for d in days}
+            {u.key: u.kept for u in units}, goal.target_photos, {u.key: u.available for u in units}
         )
 
-    def apply_day_quotas(self, quotas: dict[date, int]) -> list[str]:
-        """Make every day keep the given number of photos (best photos first).
+    def apply_quotas(self, quotas: dict[str, int], by: GroupBy) -> list[str]:
+        """Make every day or event keep the given number of photos (best photos first).
 
-        Photos pinned by hand are never dropped. Photos are added from the
-        day's own rejected photos (never duplicates or ones rejected by hand).
+        Photos pinned by hand are never dropped. Photos are added from the unit's
+        own rejected photos (never duplicates or ones rejected by hand).
 
         Returns:
             Ids of the photos that were changed, for :meth:`release_selection`.
         """
         changed: list[str] = []
-        for day, wanted in quotas.items():
-            on_day = [p for p in self._state.photos.values() if p.captured_at.date() == day]
-            kept = [p for p in on_day if p.is_selected]
+        for key, wanted in quotas.items():
+            members = [p for p in self._state.photos.values() if self._unit_key(p, by) == key]
+            kept = [p for p in members if p.is_selected]
             if len(kept) > wanted:
                 picks = [(p, False) for p in suggest_removals(kept, len(kept) - wanted)]
             else:
-                picks = [(p, True) for p in suggest_additions(on_day, wanted - len(kept))]
+                picks = [(p, True) for p in suggest_additions(members, wanted - len(kept))]
             for photo, keep in picks:
                 self.set_selected(photo.photo_id, keep)
                 changed.append(photo.photo_id)
