@@ -402,7 +402,7 @@ def test_hebrew_screen_text_has_no_english_sentences() -> None:
         "Pictures", "Users", "Rating", "Landscapes", "Portraits", "Groups", "General", "Best_Of",
         "Morning", "Afternoon", "Evening", "Night", "IMG", "html", "jpg", "state", "json",
         "photoseder", "journal", "cache", "YuNet", "xmp", "XMP", "HEIC", "PNG", "RAW",
-        "Lightroom", "Bridge",
+        "Lightroom", "Bridge", "Google", "Takeout", "zip",
         "dpi", "digiKam",
     }
     for key, text in HE.items():
