@@ -55,6 +55,13 @@ from photoseder.domain.models import (
     ProjectState,
     new_id,
 )
+from photoseder.services.album_planner import (
+    AlbumFit,
+    AlbumGoal,
+    assess,
+    suggest_additions,
+    suggest_removals,
+)
 from photoseder.services.analyzer import OpenCvImageAnalyzer
 from photoseder.services.deduplicator import BURST_REJECTION_REASON, BurstDeduplicator
 from photoseder.services.exporter import HtmlAlbumExporter
@@ -260,8 +267,8 @@ class Pipeline:
         report = ScanReport(cached=diff.unchanged, moved=len(diff.moved), removed=len(diff.removed))
         detector = self.face_detector_name
         previous_detector = state.face_detector or "Haar"  # older states used Haar
-        detector_changed = bool(state.photos) and detector != "unknown" and (
-            detector != previous_detector
+        detector_changed = (
+            bool(state.photos) and detector != "unknown" and (detector != previous_detector)
         )
         if state.analysis_version != ANALYSIS_VERSION or detector_changed:
             # Measurements taken by an older analyzer, or by another face
@@ -406,13 +413,9 @@ class Pipeline:
             rejected_manual=categories[RejectionCategory.MANUAL],
             heroes=sum(1 for p in keepers if p.star_rating == 5),
             scenes={scene: scenes.get(scene, 0) for scene in SceneType},
-            orientations={
-                o: sum(1 for p in keepers if p.orientation is o) for o in Orientation
-            },
+            orientations={o: sum(1 for p in keepers if p.orientation is o) for o in Orientation},
             stars={n: sum(1 for p in keepers if p.star_rating == n) for n in range(5, 0, -1)},
-            print_sizes=dict(
-                Counter(p.print_size.name if p.print_size else "-" for p in keepers)
-            ),
+            print_sizes=dict(Counter(p.print_size.name if p.print_size else "-" for p in keepers)),
             average_score=(
                 sum(p.metrics.overall_score for p in keepers) / len(keepers) if keepers else 0.0
             ),
@@ -697,6 +700,90 @@ class Pipeline:
     def chapters_built(self) -> set[str]:
         """Ids of the events that currently have album pages."""
         return {page.cluster_id for page in self._state.pages if page.cluster_id}
+
+    # ------------------------------------------------------------ album goal
+
+    @property
+    def album_title(self) -> str:
+        """The album's name (empty if not set)."""
+        return self._state.album_title
+
+    def set_album_title(self, title: str) -> None:
+        """Name the album; the name is used for the cover and the file names."""
+        self._state.album_title = title.strip()
+        self.save()
+
+    @property
+    def album_goal(self) -> AlbumGoal | None:
+        """The page and photo count the user is aiming for, if set."""
+        return AlbumGoal.from_dict(self._state.album_goal) if self._state.album_goal else None
+
+    def set_album_goal(self, pages: int, photos_per_page: int) -> AlbumGoal:
+        """Set how many pages and how many photos per page the album should have.
+
+        Raises:
+            ValueError: If either number is out of range.
+        """
+        goal = AlbumGoal(pages, photos_per_page)
+        self._state.album_goal = goal.to_dict()
+        self.save()
+        return goal
+
+    def clear_album_goal(self) -> None:
+        """Forget the album goal."""
+        self._state.album_goal = {}
+        self.save()
+
+    def estimated_pages(self, photos_per_page: int, chapter_breaks: bool = True) -> int:
+        """How many pages the current keepers would fill (nothing is changed)."""
+        if not chapter_breaks:
+            return len(self._plan(self.keepers(), None, photos_per_page))
+        return sum(
+            len(self._plan(self.keepers(c.cluster_id), c, photos_per_page))
+            for c in self._state.clusters
+        )
+
+    def album_fit(self) -> AlbumFit | None:
+        """Compare the keepers with the goal; ``None`` when no goal is set."""
+        goal = self.album_goal
+        if goal is None:
+            return None
+        return assess(len(self.keepers()), goal, self.estimated_pages(goal.photos_per_page))
+
+    def fit_suggestions(self) -> tuple[list[PhotoItem], list[PhotoItem]]:
+        """Photos to bring back and photos to drop to reach the goal.
+
+        Returns:
+            ``(additions, removals)``; at most one of them is non-empty.
+        """
+        goal = self.album_goal
+        if goal is None:
+            return [], []
+        keepers = self.keepers()
+        diff = len(keepers) - goal.target_photos
+        if diff < 0:
+            return suggest_additions(self._state.photos.values(), -diff), []
+        return [], suggest_removals(keepers, diff)
+
+    def fit_to_goal(self) -> list[str]:
+        """Apply :meth:`fit_suggestions` as manual decisions.
+
+        Returns:
+            Ids of the photos that were changed, so the caller can offer an undo
+            through :meth:`release_selection`.
+        """
+        additions, removals = self.fit_suggestions()
+        changed = [(p, True) for p in additions] + [(p, False) for p in removals]
+        for photo, keep in changed:
+            self.set_selected(photo.photo_id, keep)
+        return [photo.photo_id for photo, _ in changed]
+
+    def release_selection(self, photo_ids: Sequence[str]) -> None:
+        """Hand the keep/reject decision of these photos back to the automatic rules."""
+        for photo_id in photo_ids:
+            if photo_id in self._state.photos:
+                self._state.photos[photo_id].selection_locked = False
+        self.curate()
 
     def clear_album(self) -> None:
         """Remove all album pages."""

@@ -688,6 +688,9 @@ class ProjectState:
         analysis_version: :data:`ANALYSIS_VERSION` the measurements came from.
         face_detector: Name of the face detector that measured the faces (empty
             in states saved before this was recorded; those used ``Haar``).
+        album_title: The album's name (empty until the user sets one).
+        album_goal: ``{"pages": n, "photos_per_page": m}`` the user is aiming
+            for, or empty when no goal is set.
     """
 
     root: Path
@@ -700,6 +703,8 @@ class ProjectState:
     config_hash: str = ""
     analysis_version: int = ANALYSIS_VERSION
     face_detector: str = ""
+    album_title: str = ""
+    album_goal: dict[str, int] = field(default_factory=dict)
 
     def photos_by_path(self) -> dict[str, PhotoItem]:
         """Index photos by their current relative path."""
@@ -726,6 +731,8 @@ class ProjectState:
             "config_hash": self.config_hash,
             "analysis_version": self.analysis_version,
             "face_detector": self.face_detector,
+            "album_title": self.album_title,
+            "album_goal": dict(self.album_goal),
         }
 
     @classmethod
@@ -751,4 +758,6 @@ class ProjectState:
             # States written before versioning hold version-1 measurements.
             analysis_version=int(data.get("analysis_version", 1)),
             face_detector=str(data.get("face_detector", "")),
+            album_title=str(data.get("album_title", "")),
+            album_goal={str(k): int(v) for k, v in data.get("album_goal", {}).items()},
         )
