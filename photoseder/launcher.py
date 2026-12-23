@@ -154,9 +154,9 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     if args.pick_folder is not None:
-        from photoseder.services.folder_picker import show_dialog
+        from photoseder.services.folder_picker import emit, show_dialog
 
-        print(show_dialog(args.pick_folder))
+        emit(show_dialog(args.pick_folder))
         return 0
     if args.serve:
         serve(args.serve)
