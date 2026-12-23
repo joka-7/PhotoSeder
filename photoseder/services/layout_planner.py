@@ -3,7 +3,8 @@
 Algorithm (deterministic greedy pass over a chronological sequence):
     1. A *hero* photo — scene ``LANDSCAPE`` or ``PORTRAIT`` with
        ``overall_score >= hero_threshold`` and enough pixels to be printed
-       large (``print_score >= hero_min_print_score``) — always gets its own
+       large (``print_score >= hero_min_print_score``), or any panorama
+       (aspect ratio of 2:1 or wider) — always gets its own
        ``HERO_SINGLE`` page.
     2. The photos between heroes form a *run*. A run is cut into pages of up
        to ``max_photos_per_page`` photos:
@@ -43,6 +44,8 @@ from photoseder.domain.models import (
 )
 
 MAX_PHOTOS_PER_PAGE = 4
+#: Width-to-height ratio from which a photo is treated as a panorama.
+PANORAMA_ASPECT = 2.0
 _HERO_SCENES = (SceneType.LANDSCAPE, SceneType.PORTRAIT)
 _CANDID_SCENES = (SceneType.GROUP, SceneType.GENERAL)
 
@@ -96,7 +99,12 @@ class SmartLayoutPlanner:
 
     @staticmethod
     def is_hero(photo: PhotoItem, config: AnalysisConfig) -> bool:
-        """Return ``True`` when a photo deserves a full page of its own."""
+        """Return ``True`` when a photo deserves a full page of its own.
+
+        Panoramas always do: squeezed into a grid cell they turn into a thin strip.
+        """
+        if photo.height > 0 and photo.width / photo.height >= PANORAMA_ASPECT:
+            return True
         return (
             photo.scene in _HERO_SCENES
             and photo.metrics.overall_score >= config.hero_threshold

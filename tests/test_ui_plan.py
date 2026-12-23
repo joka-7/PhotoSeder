@@ -8,6 +8,8 @@ import numpy as np
 from PIL import Image
 from streamlit.testing.v1 import AppTest
 
+from photoseder.services.labels import album_file_name
+
 APP = Path(__file__).resolve().parents[1] / "photoseder" / "ui" / "app.py"
 
 
@@ -38,3 +40,10 @@ def test_plan_tab_saves_name_and_goal(tmp_path: Path) -> None:
     pipe = app.session_state["pipeline"]
     assert pipe.album_title == "My Album"
     assert pipe.album_goal is not None
+
+
+def test_album_name_becomes_a_safe_file_name() -> None:
+    # Arrange / Act / Assert
+    assert album_file_name("טיול סתיו 2026") == "טיול_סתיו_2026.html"
+    assert album_file_name("a/b:c") == "a_b_c.html"
+    assert album_file_name("   ", "x.html") == "x.html"

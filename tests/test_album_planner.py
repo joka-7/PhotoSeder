@@ -94,3 +94,28 @@ def test_estimated_pages_matches_generated_album(pipeline: Pipeline) -> None:
 
     # Assert
     assert estimate == len(pages) > 0
+
+
+def test_panorama_gets_its_own_page(pipeline: Pipeline) -> None:
+    # Arrange: make one kept photo a panorama.
+    from photoseder.services.layout_planner import SmartLayoutPlanner
+
+    photo = pipeline.keepers()[0]
+    photo.width, photo.height = 3000, 1000
+
+    # Act
+    pages = pipeline.generate_album(max_photos_per_page=4)
+
+    # Assert
+    assert SmartLayoutPlanner.is_hero(photo, pipeline.state.config)
+    page = next(p for p in pages if photo.photo_id in p.photo_ids)
+    assert page.photo_ids == [photo.photo_id]
+
+
+def test_pages_per_event_adds_up_to_the_estimate(pipeline: Pipeline) -> None:
+    # Arrange / Act
+    per_event = pipeline.pages_per_event(2)
+
+    # Assert
+    assert set(per_event) == {c.cluster_id for c in pipeline.state.clusters}
+    assert sum(per_event.values()) == pipeline.estimated_pages(2)

@@ -107,6 +107,8 @@ def test_manual_overrides_survive_rescoring(pipeline: Pipeline) -> None:
 def test_organize_then_undo_restores_tree(
     pipeline: Pipeline, strategy: OrganizationStrategy, mode: FileActionMode
 ) -> None:
+    if strategy is OrganizationStrategy.BY_PAGE:
+        pipeline.generate_album()  # the page folders need an album
     root = pipeline.root
     before = snapshot(root)
     paths_before = {p.photo_id: p.rel_path for p in pipeline.state.photos.values()}

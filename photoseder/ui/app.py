@@ -63,7 +63,7 @@ from photoseder.services.album_planner import (  # noqa: E402
 from photoseder.services.folder_picker import pick_folder  # noqa: E402
 from photoseder.services.folders import list_photo_folders  # noqa: E402
 from photoseder.services.interfaces import ExportOptions  # noqa: E402
-from photoseder.services.labels import event_label  # noqa: E402
+from photoseder.services.labels import album_file_name, event_label  # noqa: E402
 from photoseder.services.layout_planner import (  # noqa: E402
     MAX_PHOTOS_PER_PAGE,
     compatible_templates,
@@ -762,6 +762,16 @@ def render_photo_card(photo: PhotoItem) -> None:
             width="stretch",
         )
 
+        if photo.is_selected and not photo.selection_locked:
+            st.button(
+                t("pin_btn"),
+                key=f"pin_{photo.photo_id}",
+                on_click=on_toggle_selected,
+                args=(photo.photo_id, True),
+                help=t("pin_help"),
+                width="stretch",
+            )
+
         if (
             not photo.is_selected
             and photo.burst_id is not None
@@ -1266,6 +1276,7 @@ def render_plan_tab(pipe: Pipeline) -> None:
     if name.strip() != pipe.album_title:
         pipe.set_album_title(name)
         st.session_state["export_title"] = pipe.album_title or t("default_title")
+        st.session_state["export_filename"] = album_file_name(pipe.album_title)
     left, right = st.columns(2)
     pages = left.number_input(
         t("plan_pages"), 1, MAX_ALBUM_PAGES, goal.pages if goal else 20, key=f"{key}_pages"
@@ -1315,6 +1326,20 @@ def render_plan_tab(pipe: Pipeline) -> None:
             st.session_state["fit_undo"] = pipe.fit_to_goal()
             flash(t("fit_done", n=len(st.session_state["fit_undo"])))
             st.rerun()
+    clusters = [c for c in pipe.state.clusters if pipe.keepers(c.cluster_id)]
+    event_pages = pipe.pages_per_event(pipe.album_goal.photos_per_page if pipe.album_goal else 2)
+    st.dataframe(
+        [
+            {
+                t("col_chapter"): event_label(c.title, lang()),
+                t("col_keepers"): len(pipe.keepers(c.cluster_id)),
+                t("col_pages"): event_pages[c.cluster_id],
+            }
+            for c in clusters
+        ],
+        hide_index=True,
+        width="stretch",
+    )
     undo = st.session_state.get("fit_undo")
     if undo and st.button(t("fit_undo"), key=f"{key}_undo"):
         pipe.release_selection(undo)
@@ -1676,7 +1701,9 @@ def render_export_section(pipe: Pipeline) -> None:
         format_func=lambda value: t(f"size_{value}"),
         key=lk("export_page_size"),
     )
-    cols[2].text_input(t("file_name"), value=DEFAULT_ALBUM_FILENAME, key="export_filename")
+    cols[2].text_input(
+        t("file_name"), value=album_file_name(pipe.album_title), key="export_filename"
+    )
     toggles = st.columns(3)
     toggles[0].checkbox(t("embed"), value=True, key="export_embed", help=t("embed_help"))
     toggles[1].checkbox(t("crop"), value=True, key="export_crop", help=t("crop_help"))

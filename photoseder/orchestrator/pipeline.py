@@ -772,10 +772,14 @@ class Pipeline:
         """How many pages the current keepers would fill (nothing is changed)."""
         if not chapter_breaks:
             return len(self._plan(self.keepers(), None, photos_per_page))
-        return sum(
-            len(self._plan(self.keepers(c.cluster_id), c, photos_per_page))
+        return sum(self.pages_per_event(photos_per_page).values())
+
+    def pages_per_event(self, photos_per_page: int) -> dict[str, int]:
+        """Pages each event's keepers would fill, ``cluster_id -> pages`` (nothing is changed)."""
+        return {
+            c.cluster_id: len(self._plan(self.keepers(c.cluster_id), c, photos_per_page))
             for c in self._state.clusters
-        )
+        }
 
     def album_fit(self) -> AlbumFit | None:
         """Compare the keepers with the goal; ``None`` when no goal is set."""

@@ -521,6 +521,8 @@ EN: dict[str, str] = {
     # --------------------------------------------------------------- guide
     # ---------------------------------------------------------------- plan
     "tab_plan": "Plan your album",
+    "pin_btn": "Pin",
+    "pin_help": "Keep this photo by hand: it is never dropped automatically, even when the album is trimmed to size.",
     "plan_intro": (
         "Start here. Give the album a name and decide how big it is: how many pages and how many "
         "photos on each page. PhotoSeder then tells you how many photos to keep and helps you "
@@ -1177,6 +1179,8 @@ HE: dict[str, str] = {
     # --------------------------------------------------------------- guide
     # ---------------------------------------------------------------- plan
     "tab_plan": "תכנון האלבום",
+    "pin_btn": "נעילה",
+    "pin_help": "משאיר את התמונה ידנית: היא לא תיפול אוטומטית, גם כשמקצרים את האלבום לגודל שבחרתם.",
     "plan_intro": (
         "מתחילים כאן. נותנים שם לאלבום ומחליטים כמה גדול הוא יהיה: כמה עמודים וכמה תמונות "
         "בכל עמוד. אחרי זה PhotoSeder אומר לכם כמה תמונות כדאי להשאיר, ועוזר להגיע למספר הזה."
