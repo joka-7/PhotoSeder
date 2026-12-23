@@ -9,9 +9,9 @@ Algorithm (deterministic greedy pass over a chronological sequence):
     2. The photos between heroes form a *run*. A run is cut into pages of up
        to ``max_photos_per_page`` photos:
 
-       * four to six photos become a ``QUAD_GRID``, ``FIVE_FEATURE`` or
-         ``SIX_GRID`` only when all of them are ``GROUP`` or ``GENERAL``
-         candids; otherwise the page takes three;
+       * four or more photos become a ``QUAD_GRID``, ``FIVE_FEATURE``,
+         ``SIX_GRID`` or an even ``GRID_8`` to ``GRID_12`` only when all of
+         them are ``GROUP`` or ``GENERAL`` candids; otherwise the page takes three;
        * three photos become a ``TRIO_FEATURE`` with the photo that has the
          best mix of quality and print size moved to the dominant slot;
        * two photos become ``DUO_HORIZONTAL`` (stacked) when both are
@@ -44,7 +44,7 @@ from photoseder.domain.models import (
     new_id,
 )
 
-MAX_PHOTOS_PER_PAGE = 6
+MAX_PHOTOS_PER_PAGE = 12
 #: Width-to-height ratio from which a photo is treated as a panorama.
 PANORAMA_ASPECT = 2.0
 _HERO_SCENES = (SceneType.LANDSCAPE, SceneType.PORTRAIT)
@@ -124,9 +124,7 @@ class SmartLayoutPlanner:
         while index < len(run):
             remaining = len(run) - index
             size = min(limit, remaining)
-            if size >= 4 and not all(
-                p.scene in _CANDID_SCENES for p in run[index : index + size]
-            ):
+            if size >= 4 and not all(p.scene in _CANDID_SCENES for p in run[index : index + size]):
                 size = 3
             if size >= 3 and remaining - size == 1:
                 size -= 1
@@ -159,7 +157,9 @@ class SmartLayoutPlanner:
             return LayoutTemplate.TRIO_FEATURE
         if count == 4:
             return LayoutTemplate.QUAD_GRID
-        return LayoutTemplate.FIVE_FEATURE if count == 5 else LayoutTemplate.SIX_GRID
+        if count <= 6:
+            return LayoutTemplate.FIVE_FEATURE if count == 5 else LayoutTemplate.SIX_GRID
+        return min((t for t in LayoutTemplate if t.capacity >= count), key=lambda t: t.capacity)
 
     def recalculate_page(self, page: AlbumPage, photos_by_id: dict[str, PhotoItem]) -> None:
         """Re-pick a page's template after its photos changed.

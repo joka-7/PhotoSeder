@@ -56,6 +56,13 @@ _EMBED_JPEG_QUALITY = 90
 _PRINT_JPEG_QUALITY = 92
 _PAGE_PADDING_MM = 10.0
 _GRID_GAP_MM = 4.0
+#: Columns and rows of the even grids used for pages with many photos.
+_GRID_SHAPES = {
+    LayoutTemplate.GRID_8: (4, 2),
+    LayoutTemplate.GRID_9: (3, 3),
+    LayoutTemplate.GRID_10: (5, 2),
+    LayoutTemplate.GRID_12: (4, 3),
+}
 _CHAPTER_HEIGHT_MM = 11.0
 _MM_PER_INCH = 25.4
 PORTABLE_HTML_NAME = "album.html"
@@ -90,6 +97,16 @@ def cell_sizes_mm(
             return [(unit * 2, height), *[(unit, half_h)] * 4]
         case LayoutTemplate.SIX_GRID:
             return [((width - 2 * _GRID_GAP_MM) / 3, half_h)] * 6
+        case (
+            LayoutTemplate.GRID_8
+            | LayoutTemplate.GRID_9
+            | LayoutTemplate.GRID_10
+            | (LayoutTemplate.GRID_12)
+        ):
+            columns, rows = _GRID_SHAPES[template]
+            cell_w = (width - (columns - 1) * _GRID_GAP_MM) / columns
+            cell_h = (height - (rows - 1) * _GRID_GAP_MM) / rows
+            return [(cell_w, cell_h)] * template.capacity
     return [(width, height)] * template.capacity
 
 
@@ -156,6 +173,10 @@ _TEMPLATE = """<!DOCTYPE html>
   .five_feature { grid-template: 1fr 1fr / 2fr 1fr 1fr; }
   .five_feature .cell:first-child { grid-row: 1 / span 2; }
   .six_grid { grid-template: 1fr 1fr / 1fr 1fr 1fr; }
+  .grid_8 { grid-template: repeat(2, 1fr) / repeat(4, 1fr); }
+  .grid_9 { grid-template: repeat(3, 1fr) / repeat(3, 1fr); }
+  .grid_10 { grid-template: repeat(2, 1fr) / repeat(5, 1fr); }
+  .grid_12 { grid-template: repeat(3, 1fr) / repeat(4, 1fr); }
   .cell { position: relative; min-width: 0; min-height: 0; overflow: hidden; }
   .cell img { position: absolute; inset: 0; width: 100%; height: 100%; display: block;
     object-fit: {{ 'cover' if crop_to_fill else 'contain' }}; object-position: center 35%; }

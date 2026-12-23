@@ -15,7 +15,7 @@ from photoseder.domain.enums import RejectionCategory
 from photoseder.domain.models import PhotoItem
 
 MAX_ALBUM_PAGES = 400
-MAX_PHOTOS_PER_PAGE = 6
+MAX_PHOTOS_PER_PAGE = 12
 _CROWDING_WEIGHT = 0.02  # score points a photo loses per extra photo in its event
 
 
