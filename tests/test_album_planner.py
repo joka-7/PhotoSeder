@@ -19,7 +19,7 @@ def test_goal_target_and_validation() -> None:
     with pytest.raises(ValueError):
         AlbumGoal(0, 2)
     with pytest.raises(ValueError):
-        AlbumGoal(10, 5)
+        AlbumGoal(10, 13)
 
 
 def test_assess_status_has_a_page_of_slack() -> None:
@@ -119,3 +119,61 @@ def test_pages_per_event_adds_up_to_the_estimate(pipeline: Pipeline) -> None:
     # Assert
     assert set(per_event) == {c.cluster_id for c in pipeline.state.clusters}
     assert sum(per_event.values()) == pipeline.estimated_pages(2)
+
+
+def test_five_and_six_photo_pages(pipeline: Pipeline) -> None:
+    # Arrange: make every keeper a "general" snapshot so big pages are allowed.
+    from photoseder.domain.enums import LayoutTemplate, SceneType
+    from photoseder.services.exporter import cell_sizes_mm
+
+    for photo in pipeline.state.photos.values():
+        photo.scene = SceneType.GENERAL
+        photo.width, photo.height = 1600, 1067  # no panoramas
+
+    # Act
+    six = pipeline.generate_album(max_photos_per_page=6)
+
+    # Assert
+    assert max(len(p.photo_ids) for p in six) >= 5
+    assert {p.template for p in six} & {LayoutTemplate.FIVE_FEATURE, LayoutTemplate.SIX_GRID}
+    assert all(len(p.photo_ids) <= p.template.capacity for p in six)
+    assert len(cell_sizes_mm(LayoutTemplate.FIVE_FEATURE, 297, 210, False)) == 5
+    assert len(cell_sizes_mm(LayoutTemplate.SIX_GRID, 297, 210, False)) == 6
+
+
+def test_big_templates_are_rendered_in_the_export(pipeline: Pipeline) -> None:
+    # Arrange
+    from photoseder.domain.enums import SceneType
+    from photoseder.services.interfaces import ExportOptions
+
+    for photo in pipeline.state.photos.values():
+        photo.scene = SceneType.GENERAL
+    pipeline.generate_album(max_photos_per_page=6)
+
+    # Act
+    html = pipeline.export_album(ExportOptions()).read_text(encoding="utf-8")
+
+    # Assert
+    assert ".six_grid" in html and ".five_feature" in html
+
+
+def test_pages_with_up_to_twelve_photos(pipeline: Pipeline) -> None:
+    # Arrange
+    from photoseder.domain.enums import LayoutTemplate, SceneType
+    from photoseder.services.exporter import cell_sizes_mm
+    from photoseder.services.layout_planner import SmartLayoutPlanner
+
+    for photo in pipeline.state.photos.values():
+        photo.scene = SceneType.GENERAL
+        photo.width, photo.height = 1600, 1067
+    planner = SmartLayoutPlanner()
+    photos = list(pipeline.state.photos.values())
+
+    # Act / Assert: the smallest grid that holds the photos, never too small.
+    for count, expected in [(7, 8), (8, 8), (9, 9), (10, 10), (11, 12), (12, 12)]:
+        template = planner.choose_template([photos[0]] * count)
+        assert template.capacity == expected
+        assert len(cell_sizes_mm(template, 297, 210, False)) == template.capacity
+    pages = pipeline.generate_album(max_photos_per_page=12, chapter_breaks=False)
+    assert max(len(p.photo_ids) for p in pages) >= 8
+    assert LayoutTemplate.GRID_12.capacity == 12

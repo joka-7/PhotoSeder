@@ -19,12 +19,9 @@ EN: dict[str, str] = {
     "language": "Language",
     "tagline": "Local-first photo culling and organizing. Nothing leaves this computer.",
     "welcome": (
-        "Find the good photos in a big folder, throw out the blurry and repeated ones, "
-        "sort them into folders and rename them by date — **100% on this computer**. "
-        "No photo, path or piece of metadata is ever sent anywhere.\n\n"
-        "**To begin**, press **Choose a folder…** in the sidebar and pick your photo "
-        "folder; it is scanned right away. Then follow the tabs from left to right. Open the **Guide** "
-        "tab for an explanation of everything on screen."
+        "Pick the good photos, drop the blurry and repeated ones, sort them into folders and "
+        "build an album. **Everything stays on this computer.**\n\n"
+        "**To begin:** press **Choose a folder…** in the sidebar."
     ),
     "folder": "Folder",
     "step1_t": "Scan & cull",
@@ -48,7 +45,15 @@ EN: dict[str, str] = {
     "browse_title": "Choose the folder with your photos",
     "browse_failed": "No folder was chosen (or the folder window could not open). You can also paste the path below.",
     "open_scan": "Open & scan",
-    "rescan": "Rescan folder",
+    "settings_now": "Right now: {kept} of {total} photos are kept.",
+    "settings_last": "Your last change rejected {out} and restored {back}.",
+    "rescan": "Check for changes",
+    "rescan_help": "Reads only new or changed photos and re-applies your settings. Fast.",
+    "rescan_scratch": "Scan again from scratch",
+    "rescan_scratch_help": "Reads every photo again, ignoring what was saved. Slow on big folders. Your manual choices are kept.",
+    "scan_scratch": "Every photo ({n}) was read again from scratch.",
+    "scan_changes": "{new} new or changed photos were read. {same} were unchanged.",
+    "scan_nochange": "Nothing changed in the folder. All {n} photos were checked again with your settings.",
     "enter_folder": "Enter the path of a folder that contains photos.",
     "cannot_open": "Cannot open folder: {error}",
     "looking": "Looking for photos...",
@@ -417,7 +422,7 @@ EN: dict[str, str] = {
     ),
     "no_keepers": "There are no kept photos yet. Scan a folder and review it in tab 1.",
     "max_page": "Most photos per page",
-    "max_page_help": "Between 1 and 4. Fewer photos per page means bigger photos.",
+    "max_page_help": "Between 1 and 12. Pages with 4 or more photos use only snapshots of people or everyday scenes; other photos stay at 3. Fewer photos per page means bigger photos.",
     "chapter_breaks": "Start every event on a new page",
     "chapter_breaks_help": "Gives each event its own heading and begins it on a fresh page.",
     "autopilot": "Build everything at once",
@@ -516,6 +521,12 @@ EN: dict[str, str] = {
     "tpl_duo_horizontal": "Two stacked",
     "tpl_trio_feature": "Three, one large",
     "tpl_quad_grid": "Four in a grid",
+    "tpl_five_feature": "Five, one large",
+    "tpl_six_grid": "Six in a grid",
+    "tpl_grid_8": "Eight in a grid",
+    "tpl_grid_9": "Nine in a grid",
+    "tpl_grid_10": "Ten in a grid",
+    "tpl_grid_12": "Twelve in a grid",
     "size_a4_landscape": "A4 landscape (297 x 210 mm)",
     "size_square": "Square (210 x 210 mm)",
     # --------------------------------------------------------------- guide
@@ -523,14 +534,17 @@ EN: dict[str, str] = {
     "tab_plan": "Plan your album",
     "pin_btn": "Pin",
     "pin_help": "Keep this photo by hand: it is never dropped automatically, even when the album is trimmed to size.",
-    "plan_intro": (
-        "Start here. Give the album a name and decide how big it is: how many pages and how many "
-        "photos on each page. PhotoSeder then tells you how many photos to keep and helps you "
-        "get to that number."
-    ),
+    "plan_intro": "Name the album, then choose its pages and photos per page.",
     "plan_name": "Album name",
     "plan_name_help": "Shown on the cover and used in the file names.",
     "plan_pages": "Number of pages",
+    "plan_pages_other": "Other number...",
+    "plan_pages_custom": "Type the number of pages",
+    "fit_suggest_add": "Suggested photos to add (best first)",
+    "fit_suggest_remove": "Suggested photos to drop (weakest first)",
+    "fit_add_one": "Add",
+    "fit_remove_one": "Remove",
+    "fit_more": "Show more ({n} left)",
     "plan_per_page": "Photos per page",
     "plan_save": "Save the plan",
     "plan_saved": "The plan was saved: {pages} pages, about {per} photos on each.",
@@ -562,27 +576,33 @@ EN: dict[str, str] = {
     "next_album": "Next: build the album in tab 3.",
     "next_export": "Next: export the album in tab 4.",
     "next_done": "All steps are done. You can still change anything.",
-    "gphotos_title": "Getting your photos out of Google Photos",
-    "gphotos": """
-Google keeps your photos online; PhotoSeder works on a folder on this computer. The official way
-to get everything is **Google Takeout**:
-
-1. Open `takeout.google.com` and sign in.
-2. Press **Deselect all**, then scroll to **Google Photos** and tick it. Use *All photo albums
-   included* to choose only some albums.
-3. Press **Next step**. Choose **Send download link via email**, **Export once**, the **.zip**
-   type, and the biggest file size, so you get fewer files.
-4. Press **Create export**. Preparing it can take from a few minutes to a few days; Google emails
-   you when it is ready.
-5. Download every zip file and **unzip them all into one new folder**.
-6. Open PhotoSeder, press **Choose a folder…** and pick that folder.
-
-For one small album, open the album in Google Photos, press the three dots and choose
-**Download all**.
-
-Good to know: the export has small side files (.json) next to the photos; PhotoSeder ignores them.
-Some edited photos may lack their capture date, so look at the day folders once.
-""",
+    "gphotos_btn": "Get photos from Google Photos",
+    "gphotos_title": "Photos from Google Photos",
+    "gp_tab_1": "1 · Open",
+    "gp_tab_2": "2 · Choose",
+    "gp_tab_3": "3 · Export",
+    "gp_tab_4": "4 · Wait",
+    "gp_tab_5": "5 · Back here",
+    "gp_1": "Open Google Takeout, press **Deselect all**, then tick only **Google Photos**.",
+    "gp_2": (
+        "Only some albums? Press **All photo albums included** and pick them. "
+        "One small album? Open it in Google Photos, press the three dots, then **Download all**."
+    ),
+    "gp_3": (
+        "Press **Next step**. Choose **link by email**, **export once**, **.zip** and the "
+        "biggest size. Then **Create export**."
+    ),
+    "gp_4": (
+        "Google prepares the files, from minutes to a few days, and emails you. "
+        "Download every zip file."
+    ),
+    "gp_5": (
+        "Unzip them all into **one new folder**. Then press **Choose a folder…** in the "
+        "sidebar and pick it."
+    ),
+    "gp_open_takeout": "Open Google Takeout",
+    "gp_open_photos": "Open Google Photos",
+    "gp_copy": "If the button does nothing, copy the address:",
     "guide_title": "Guide",
     "guide": """
 ### The idea
@@ -702,12 +722,9 @@ HE: dict[str, str] = {
     "language": "שפה",
     "tagline": "ניפוי וסידור תמונות. הכול נשאר על המחשב שלך.",
     "welcome": (
-        "מצאו את התמונות הטובות בתיקייה גדולה, זרקו את המטושטשות והחוזרות, מיינו אותן "
-        "לתיקיות ושנו את השמות שלהן לפי תאריך — **הכול על המחשב שלכם**. שום תמונה, "
-        "נתיב או מידע אחר לא נשלחים לשום מקום.\n\n"
-        "**בשביל להתחיל**, לחצו בסרגל הצד על **בחירת תיקייה…** ובחרו את תיקיית "
-        "התמונות. הסריקה מתחילה מיד. אחר כך עברו על הלשוניות לפי הסדר. בלשונית **הסבר** יש "
-        "הסבר על כל מה שרואים על המסך."
+        "בוחרים את התמונות הטובות, זורקים את המטושטשות והחוזרות, ממיינים לתיקיות ובונים אלבום. "
+        "**הכול נשאר על המחשב.**\n\n"
+        "**בשביל להתחיל:** לוחצים בסרגל הצד על **בחירת תיקייה…**"
     ),
     "folder": "תיקייה",
     "step1_t": "סריקה וניפוי",
@@ -730,7 +747,15 @@ HE: dict[str, str] = {
     "browse_title": "בחרו את התיקייה עם התמונות",
     "browse_failed": "לא נבחרה תיקייה (או שחלון התיקיות לא נפתח). אפשר גם להדביק את הנתיב למטה.",
     "open_scan": "פתיחה וסריקה",
-    "rescan": "סריקה מחדש",
+    "settings_now": "כרגע: נשארו {kept} מתוך {total} תמונות.",
+    "settings_last": "השינוי האחרון פסל {out} והחזיר {back}.",
+    "rescan": "בדיקת שינויים",
+    "rescan_help": "קורא רק תמונות חדשות או ששונו, ומחיל מחדש את ההגדרות שלכם. מהיר.",
+    "rescan_scratch": "סריקה מאפס",
+    "rescan_scratch_help": "קורא כל תמונה מחדש ומתעלם ממה ששמור. איטי בתיקיות גדולות. הבחירות הידניות שלכם נשמרות.",
+    "scan_scratch": "כל התמונות ({n}) נקראו מחדש מאפס.",
+    "scan_changes": "נקראו {new} תמונות חדשות או ששונו. {same} לא השתנו.",
+    "scan_nochange": "שום דבר לא השתנה בתיקייה. כל {n} התמונות נבדקו שוב לפי ההגדרות שלכם.",
     "enter_folder": "הכניסו נתיב של תיקייה שיש בה תמונות.",
     "cannot_open": "אי אפשר לפתוח את התיקייה: {error}",
     "looking": "מחפש תמונות...",
@@ -1082,7 +1107,7 @@ HE: dict[str, str] = {
     ),
     "no_keepers": "עדיין אין תמונות שנבחרו. סרקו תיקייה ועברו עליה בלשונית 1.",
     "max_page": "מספר מרבי של תמונות בעמוד",
-    "max_page_help": "בין 1 ל־4. פחות תמונות בעמוד = תמונות גדולות יותר.",
+    "max_page_help": "בין 1 ל־12. עמודים עם 4 תמונות או יותר מורכבים רק מצילומי אנשים וחיי יום־יום; שאר התמונות נשארות עד 3. פחות תמונות בעמוד = תמונות גדולות יותר.",
     "chapter_breaks": "כל אירוע מתחיל בעמוד חדש",
     "chapter_breaks_help": "נותן לכל אירוע כותרת משלו ומתחיל אותו בעמוד חדש.",
     "autopilot": "לבנות הכול בבת אחת",
@@ -1181,6 +1206,12 @@ HE: dict[str, str] = {
     "tpl_duo_horizontal": "שתיים זו מעל זו",
     "tpl_trio_feature": "שלוש, אחת גדולה",
     "tpl_quad_grid": "ארבע ברשת",
+    "tpl_five_feature": "חמש, אחת גדולה",
+    "tpl_six_grid": "שש ברשת",
+    "tpl_grid_8": "שמונה ברשת",
+    "tpl_grid_9": "תשע ברשת",
+    "tpl_grid_10": "עשר ברשת",
+    "tpl_grid_12": "שתים עשרה ברשת",
     "size_a4_landscape": "A4 לרוחב (297 x 210 מ״מ)",
     "size_square": "מרובע (210 x 210 מ״מ)",
     # --------------------------------------------------------------- guide
@@ -1188,13 +1219,17 @@ HE: dict[str, str] = {
     "tab_plan": "תכנון האלבום",
     "pin_btn": "נעילה",
     "pin_help": "משאיר את התמונה ידנית: היא לא תיפול אוטומטית, גם כשמקצרים את האלבום לגודל שבחרתם.",
-    "plan_intro": (
-        "מתחילים כאן. נותנים שם לאלבום ומחליטים כמה גדול הוא יהיה: כמה עמודים וכמה תמונות "
-        "בכל עמוד. אחרי זה PhotoSeder אומר לכם כמה תמונות כדאי להשאיר, ועוזר להגיע למספר הזה."
-    ),
+    "plan_intro": "נותנים שם לאלבום, ובוחרים כמה עמודים וכמה תמונות בכל עמוד.",
     "plan_name": "שם האלבום",
     "plan_name_help": "יופיע על השער ובשמות הקבצים.",
     "plan_pages": "מספר עמודים",
+    "plan_pages_other": "מספר אחר...",
+    "plan_pages_custom": "מקלידים כמה עמודים",
+    "fit_suggest_add": "תמונות מומלצות להוספה (הטובות קודם)",
+    "fit_suggest_remove": "תמונות מומלצות להסרה (החלשות קודם)",
+    "fit_add_one": "הוספה",
+    "fit_remove_one": "הסרה",
+    "fit_more": "עוד ({n} נשארו)",
     "plan_per_page": "תמונות בעמוד",
     "plan_save": "שמירת התכנון",
     "plan_saved": "התכנון נשמר: {pages} עמודים, בערך {per} תמונות בכל אחד.",
@@ -1226,26 +1261,30 @@ HE: dict[str, str] = {
     "next_album": "הצעד הבא: לבנות את האלבום בלשונית 3.",
     "next_export": "הצעד הבא: לייצא את האלבום בלשונית 4.",
     "next_done": "כל השלבים הושלמו. אפשר עדיין לשנות הכול.",
-    "gphotos_title": "איך מוציאים את התמונות מגוגל תמונות",
-    "gphotos": """
-גוגל שומרת את התמונות באינטרנט, ו־PhotoSeder עובד על תיקייה במחשב הזה. הדרך הרשמית להוציא
-הכול היא **Google Takeout**:
-
-1. נכנסים ל־`takeout.google.com` ומתחברים.
-2. לוחצים **ביטול הבחירה בהכול**, גוללים אל **Google Photos** ומסמנים אותו. דרך *כל האלבומים
-   כלולים* אפשר לבחור רק חלק מהאלבומים.
-3. לוחצים **השלב הבא**. בוחרים **שליחת קישור להורדה באימייל**, **ייצוא חד־פעמי**, סוג
-   **zip.** והגודל הגדול ביותר, כדי לקבל פחות קבצים.
-4. לוחצים **יצירת ייצוא**. ההכנה לוקחת בין כמה דקות לכמה ימים, וגוגל שולחת מייל כשהיא מוכנה.
-5. מורידים את כל קבצי ה־zip ו**פותחים את כולם לתיקייה חדשה אחת**.
-6. פותחים את PhotoSeder, לוחצים **בחירת תיקייה…** ובוחרים את התיקייה הזאת.
-
-לאלבום קטן אחד: פותחים אותו בגוגל תמונות, לוחצים על שלוש הנקודות ובוחרים
-**הורדת הכול**.
-
-טוב לדעת: בייצוא יש קבצי עזר קטנים (json.) ליד התמונות, ו־PhotoSeder מתעלם מהם. בחלק
-מהתמונות שנערכו חסר תאריך צילום, ולכן כדאי להציץ פעם אחת בתיקיות הימים.
-""",
+    "gphotos_btn": "הורדת תמונות מגוגל תמונות",
+    "gphotos_title": "תמונות מגוגל תמונות",
+    "gp_tab_1": "1 · פתיחה",
+    "gp_tab_2": "2 · בחירה",
+    "gp_tab_3": "3 · ייצוא",
+    "gp_tab_4": "4 · המתנה",
+    "gp_tab_5": "5 · חזרה לכאן",
+    "gp_1": "פותחים את Google Takeout, לוחצים **ביטול הבחירה בהכול**, ומסמנים רק **Google Photos**.",
+    "gp_2": (
+        "רוצים רק חלק מהאלבומים? לוחצים **כל האלבומים כלולים** ובוחרים. "
+        "אלבום אחד קטן? פותחים אותו בגוגל תמונות, שלוש נקודות, **הורדת הכול**."
+    ),
+    "gp_3": (
+        "לוחצים **השלב הבא**. בוחרים **קישור במייל**, **ייצוא חד־פעמי**, סוג **zip.** והגודל "
+        "הגדול ביותר. ואז **יצירת ייצוא**."
+    ),
+    "gp_4": "גוגל מכינה את הקבצים, מכמה דקות עד כמה ימים, ושולחת מייל. מורידים את כל קבצי ה־zip.",
+    "gp_5": (
+        "פותחים את כולם ל**תיקייה חדשה אחת**. אחר כך לוחצים בסרגל הצד על **בחירת תיקייה…** "
+        "ובוחרים אותה."
+    ),
+    "gp_open_takeout": "פתיחת Google Takeout",
+    "gp_open_photos": "פתיחת גוגל תמונות",
+    "gp_copy": "אם הכפתור לא עושה כלום, מעתיקים את הכתובת:",
     "guide_title": "הסבר",
     "guide": """
 ### הרעיון

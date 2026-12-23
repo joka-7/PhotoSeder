@@ -27,6 +27,21 @@ def show_dialog(title: str) -> str:
     return str(chosen)
 
 
+def emit(text: str) -> None:
+    """Write ``text`` and a newline to stdout as UTF-8, whatever the console's code page.
+
+    On Windows a pipe defaults to the ANSI code page (cp1252), which cannot hold
+    Hebrew letters in a folder name; :func:`pick_folder` reads the bytes as UTF-8.
+    """
+    data = f"{text}\n".encode()
+    buffer = getattr(sys.stdout, "buffer", None)
+    if buffer is None:
+        sys.stdout.write(data.decode())
+    else:
+        buffer.write(data)
+        buffer.flush()
+
+
 def _command(title: str) -> list[str]:
     # The packaged program is its own interpreter, so it is asked by flag.
     if getattr(sys, "frozen", False):
@@ -37,10 +52,8 @@ def _command(title: str) -> list[str]:
 def pick_folder(title: str = "PhotoSeder") -> str | None:
     """Show the folder dialog and return the chosen path, or None if cancelled or unavailable."""
     try:
-        done = subprocess.run(
-            _command(title), capture_output=True, text=True, timeout=600, check=False
-        )
+        done = subprocess.run(_command(title), capture_output=True, timeout=600, check=False)
     except (OSError, subprocess.SubprocessError):
         return None
-    lines = done.stdout.strip().splitlines()
+    lines = done.stdout.decode("utf-8", errors="replace").strip().splitlines()
     return lines[-1].strip() or None if lines else None

@@ -147,6 +147,8 @@ code { direction: ltr; unicode-bidi: embed; }
 .ps-intro, .ps-step, .ps-kpi, .ps-sub, .ps-title, .ps-name, .ps-meta,
 [data-testid="stMarkdownContainer"] { direction: rtl; text-align: right; }
 .ps-chip { direction: ltr; }
+/* windows opened with st.dialog (Google Photos steps, burst comparison) */
+[data-testid="stDialog"] [role="dialog"] { direction: rtl; text-align: right; }
 </style>
 """
 
@@ -303,8 +305,11 @@ def same_folder(root: Path, text: str) -> bool:
         return False
 
 
-def open_folder(folder_text: str, *, home: bool = True) -> None:
-    """Open a folder, load its cache and analyze new or changed photos."""
+def open_folder(folder_text: str, *, home: bool = True, from_scratch: bool = False) -> None:
+    """Open a folder, load its cache and analyze new or changed photos.
+
+    With ``from_scratch`` every image is read again instead of using the cache.
+    """
     folder_text = folder_text.strip().strip('"')
     if not folder_text:
         st.sidebar.error(t("enter_folder"))
@@ -321,28 +326,34 @@ def open_folder(folder_text: str, *, home: bool = True) -> None:
         st.session_state["home_root"] = str(pipe.root)
     for key in ("preview", "page_number", "gallery_page", "metadata_report"):
         st.session_state.pop(key, None)
-    run_scan(pipe)
+    run_scan(pipe, from_scratch=from_scratch)
 
 
-def run_scan(pipe: Pipeline) -> None:
+def run_scan(pipe: Pipeline, *, from_scratch: bool = False) -> None:
     """Scan the folder with a progress bar and report the outcome."""
     bar = st.sidebar.progress(0.0, text=t("looking"))
 
     def report(done: int, total: int, name: str) -> None:
         bar.progress(done / total, text=t("analyzing", done=done, total=total, name=name))
 
-    result = pipe.scan_and_analyze(report)
+    result = pipe.scan_and_analyze(report, from_scratch=from_scratch)
     bar.empty()
-    parts = [t("scan_analyzed", n=result.analyzed), t("scan_cached", n=result.cached)]
-    if result.moved:
-        parts.append(t("scan_moved", n=result.moved))
-    if result.removed:
-        parts.append(t("scan_removed", n=result.removed))
-    flash(t("scan_done", parts=", ".join(parts)))
-    if result.reanalyzed_all:
+    total = result.analyzed + result.cached
+    if result.forced:
+        flash(t("scan_scratch", n=total))
+    elif result.reanalyzed_all:
         flash(t("scan_reread"))
-    elif not result.full_scan:
-        flash(t("scan_fast", n=result.rescored))
+    elif result.analyzed:
+        flash(t("scan_changes", new=result.analyzed, same=result.cached))
+    else:
+        flash(t("scan_nochange", n=total))
+    extras = []
+    if result.moved:
+        extras.append(t("scan_moved", n=result.moved))
+    if result.removed:
+        extras.append(t("scan_removed", n=result.removed))
+    if extras:
+        flash(t("scan_done", parts=", ".join(extras)))
     if result.errors:
         flash(t("unreadable_flash", n=len(result.errors)), "warning")
 
@@ -451,9 +462,15 @@ def render_sidebar() -> None:
         placeholder=t("photo_folder_placeholder"),
         help=t("photo_folder_help"),
     )
-    label = t("rescan") if pipe and same_folder(pipe.root, folder_text) else t("open_scan")
-    if st.sidebar.button(label, width="stretch"):
+    reopening = bool(pipe) and same_folder(pipe.root, folder_text)
+    label = t("rescan") if reopening else t("open_scan")
+    if st.sidebar.button(label, width="stretch", help=t("rescan_help") if reopening else None):
         open_folder(folder_text)
+        st.rerun()
+    if reopening and st.sidebar.button(
+        t("rescan_scratch"), width="stretch", help=t("rescan_scratch_help")
+    ):
+        open_folder(folder_text, from_scratch=True)
         st.rerun()
 
     pipe = pipeline()
@@ -584,6 +601,9 @@ def render_sidebar() -> None:
     if report.changed:
         for stale in ("preview", "gallery_page"):
             st.session_state.pop(stale, None)
+        st.session_state["last_rescore"] = t(
+            "settings_last", out=report.newly_rejected, back=report.newly_kept
+        )
         flash(
             t(
                 "rescored",
@@ -592,6 +612,12 @@ def render_sidebar() -> None:
                 back=report.newly_kept,
             )
         )
+    stats = pipe.stats()
+    st.sidebar.success(
+        t("settings_now", kept=stats.keepers, total=stats.total)
+        + " "
+        + st.session_state.get("last_rescore", "")
+    )
     st.sidebar.caption(t("settings_foot"))
 
 
@@ -1265,9 +1291,48 @@ def render_goal_banner(pipe: Pipeline) -> None:
     )
 
 
+COMMON_PAGE_COUNTS = (8, 10, 12, 16, 20, 24, 30, 32, 40, 48, 60, 80, 100)
+OTHER_PAGE_COUNT = 0  # selectbox value that means "type a number"
+SUGGESTIONS_PER_ROW = 4
+SUGGESTIONS_STEP = 8
+
+
+def render_suggestions(chosen: list[PhotoItem], *, adding: bool, key: str) -> None:
+    """Show the suggested photos themselves, each with its own add / remove button."""
+    st.markdown(f"**{t('fit_suggest_add' if adding else 'fit_suggest_remove')}**")
+    limit_key = f"{key}_shown"
+    shown = st.session_state.get(limit_key, SUGGESTIONS_STEP)
+    visible = chosen[:shown]
+    for start in range(0, len(visible), SUGGESTIONS_PER_ROW):
+        row = visible[start : start + SUGGESTIONS_PER_ROW]
+        for column, photo in zip(st.columns(SUGGESTIONS_PER_ROW), row, strict=False):
+            with column, st.container(border=True):
+                image_html = card_image_html(photo, [])
+                if image_html is not None:
+                    st.markdown(image_html, unsafe_allow_html=True)
+                st.markdown(
+                    f'<div class="ps-meta">{stars_text(photo.star_rating)} · '
+                    f"{t('score', value=f'{photo.metrics.overall_score:.2f}')}<br>"
+                    f"{ltr(f'{photo.captured_at:%Y-%m-%d %H:%M}')}</div>",
+                    unsafe_allow_html=True,
+                )
+                st.button(
+                    t("fit_add_one" if adding else "fit_remove_one"),
+                    key=f"{key}_sug_{photo.photo_id}",
+                    on_click=on_toggle_selected,
+                    args=(photo.photo_id, adding),
+                    type="primary" if adding else "secondary",
+                    width="stretch",
+                )
+    if len(chosen) > shown and st.button(t("fit_more", n=len(chosen) - shown), key=f"{key}_more"):
+        st.session_state[limit_key] = shown + SUGGESTIONS_STEP
+        st.rerun()
+
+
 def render_plan_tab(pipe: Pipeline) -> None:
     """Tab 0: album name, size goal and help to reach it."""
     intro(t("plan_intro"))
+    render_gphotos_button("plan")
     key = f"plan_{pipe.root}"
     goal = pipe.album_goal
     name = st.text_input(
@@ -1278,8 +1343,19 @@ def render_plan_tab(pipe: Pipeline) -> None:
         st.session_state["export_title"] = pipe.album_title or t("default_title")
         st.session_state["export_filename"] = album_file_name(pipe.album_title)
     left, right = st.columns(2)
-    pages = left.number_input(
-        t("plan_pages"), 1, MAX_ALBUM_PAGES, goal.pages if goal else 20, key=f"{key}_pages"
+    current_pages = goal.pages if goal else 20
+    choices = sorted({*COMMON_PAGE_COUNTS, current_pages})
+    picked = left.selectbox(
+        t("plan_pages"),
+        [*choices, OTHER_PAGE_COUNT],
+        index=choices.index(current_pages),
+        format_func=lambda n: t("plan_pages_other") if n == OTHER_PAGE_COUNT else str(n),
+        key=f"{key}_pages",
+    )
+    pages = (
+        left.number_input(t("plan_pages_custom"), 1, MAX_ALBUM_PAGES, current_pages, key=f"{key}_n")
+        if picked == OTHER_PAGE_COUNT
+        else picked
     )
     per_page = right.slider(
         t("plan_per_page"),
@@ -1319,13 +1395,12 @@ def render_plan_tab(pipe: Pipeline) -> None:
     chosen = additions or removals
     if chosen and fit.status is not FitStatus.FIT:
         label = t("fit_add_btn" if additions else "fit_remove_btn", n=len(chosen))
-        with st.expander(t("fit_preview")):
-            st.markdown("\n".join(f"- {ltr(p.rel_path)}" for p in chosen), unsafe_allow_html=True)
-        st.caption(t("fit_note"))
-        if st.button(label, key=f"{key}_fit"):
+        if st.button(label, key=f"{key}_fit", type="primary"):
             st.session_state["fit_undo"] = pipe.fit_to_goal()
             flash(t("fit_done", n=len(st.session_state["fit_undo"])))
             st.rerun()
+        render_suggestions(chosen, adding=bool(additions), key=key)
+        st.caption(t("fit_note"))
     clusters = [c for c in pipe.state.clusters if pipe.keepers(c.cluster_id)]
     event_pages = pipe.pages_per_event(pipe.album_goal.photos_per_page if pipe.album_goal else 2)
     st.dataframe(
@@ -1754,6 +1829,39 @@ def render_export_section(pipe: Pipeline) -> None:
 # ---------------------------------------------------------------------- main
 
 
+GOOGLE_TAKEOUT_URL = "https://takeout.google.com"
+GOOGLE_PHOTOS_URL = "https://photos.google.com"
+
+
+def render_gphotos_wizard() -> None:
+    """The step-by-step window: one short step per tab, with links to Google."""
+    links = {
+        0: ("gp_open_takeout", GOOGLE_TAKEOUT_URL),
+        1: ("gp_open_photos", GOOGLE_PHOTOS_URL),
+        2: ("gp_open_takeout", GOOGLE_TAKEOUT_URL),
+    }
+    labels = [t(f"gp_tab_{number}") for number in range(1, 6)]
+    for index, tab in enumerate(st.tabs(labels)):
+        with tab:
+            st.markdown(t(f"gp_{index + 1}"))
+            if index in links:
+                label, url = links[index]
+                st.link_button(t(label), url, type="primary")
+                st.caption(t("gp_copy"))
+                st.code(url, language=None)
+
+
+def open_gphotos_wizard() -> None:
+    """Open the Google Photos window."""
+    st.dialog(t("gphotos_title"), width="large")(render_gphotos_wizard)()
+
+
+def render_gphotos_button(where: str) -> None:
+    """A button that opens the Google Photos window (``where`` keeps widget keys unique)."""
+    if st.button(t("gphotos_btn"), key=f"gphotos_{where}_{lang()}"):
+        open_gphotos_wizard()
+
+
 def render_welcome() -> None:
     """Landing view shown before a folder is opened."""
     st.markdown(hero_html(t("tagline")), unsafe_allow_html=True)
@@ -1762,8 +1870,7 @@ def render_welcome() -> None:
         steps_html([(t(f"step{n}_t"), t(f"step{n}_d")) for n in range(1, 5)]),
         unsafe_allow_html=True,
     )
-    with st.expander(t("gphotos_title")):
-        st.markdown(t("gphotos"))
+    render_gphotos_button("welcome")
     with st.expander(t("guide_title")):
         st.markdown(t("guide"))
 
