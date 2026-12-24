@@ -22,13 +22,40 @@ from __future__ import annotations
 
 import json
 import os
+import re
 from datetime import datetime
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 
-from photoseder.domain.models import IMAGE_EXTENSIONS, Fingerprint, ProjectState
+from photoseder.domain.models import IMAGE_EXTENSIONS, Fingerprint, PhotoItem, ProjectState
 from photoseder.services.interfaces import ScanDiff
 
 STATE_FILENAME = ".photoseder_state.json"
+#: Empty file that marks a folder as an exported album: its images are copies
+#: of photos already in the library, so the scan leaves the folder out.
+EXPORT_MARKER = ".photoseder_export"
+_LEGACY_EXPORT_FOLDER = "PhotoSeder_Album_Portable"  # exported before the marker existed
+_SAFE_ID = re.compile(r"[\w-]{1,64}")
+
+
+def is_exported_album(folder: Path) -> bool:
+    """Whether ``folder`` is an album PhotoSeder exported (not a photo folder)."""
+    if (folder / EXPORT_MARKER).is_file():
+        return True
+    return folder.name == _LEGACY_EXPORT_FOLDER and (folder / "album.html").is_file()
+
+
+def _is_safe(photo: PhotoItem) -> bool:
+    """Whether a stored photo stays inside the project folder.
+
+    The state file lies next to the photos and may come from someone else, so
+    ids (used in cache file names) and paths are checked before use.
+    """
+    parts = photo.rel_path.split("/")
+    return (
+        bool(_SAFE_ID.fullmatch(photo.photo_id))
+        and not any(part in ("", ".", "..") for part in parts)
+        and not PureWindowsPath(photo.rel_path).drive
+    )
 
 
 class JsonStateStore:
@@ -50,7 +77,7 @@ class JsonStateStore:
         path = self.state_path(root)
         try:
             data = json.loads(path.read_text(encoding="utf-8"))
-            return ProjectState.from_dict(root, data)
+            state = ProjectState.from_dict(root, data)
         except FileNotFoundError:
             return None
         except (OSError, ValueError, KeyError, TypeError, AttributeError):
@@ -60,6 +87,24 @@ class JsonStateStore:
                 # Could not set the file aside; the next save overwrites it.
                 return None
             return None
+        state.photos = {pid: photo for pid, photo in state.photos.items() if _is_safe(photo)}
+        return state
+
+    def peek(self, root: Path) -> ProjectState | None:
+        """Read the state of another folder without ever changing its file."""
+        try:
+            data = json.loads(self.state_path(root).read_text(encoding="utf-8"))
+            return ProjectState.from_dict(root, data)
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+            return None
+
+    def signature(self, root: Path) -> tuple[int, int, int] | None:
+        """Identity of the state file on disk; it differs after every save."""
+        try:
+            stat = self.state_path(root).stat()
+        except OSError:
+            return None
+        return (stat.st_ino, stat.st_mtime_ns, stat.st_size)
 
     def save(self, state: ProjectState) -> None:
         """Persist the state atomically.
@@ -92,7 +137,10 @@ class JsonStateStore:
         excluded_keys = {os.path.normcase(path) for path in excluded}
         found: dict[str, Fingerprint] = {}
         for directory, subdirs, files in os.walk(root):
-            subdirs[:] = sorted(d for d in subdirs if not d.startswith("."))
+            here = Path(directory)
+            subdirs[:] = sorted(
+                d for d in subdirs if not d.startswith(".") and not is_exported_album(here / d)
+            )
             for name in sorted(files):
                 if name.startswith("."):
                     continue

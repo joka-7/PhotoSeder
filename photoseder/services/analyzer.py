@@ -65,16 +65,11 @@ from photoseder.domain.models import (
     focal_point,
     new_id,
 )
+from photoseder.services.capture_dates import fallback_date
 from photoseder.services.deduplicator import compute_dhash
 from photoseder.services.face_detectors import default_face_detector
+from photoseder.services.heic import HEIC_AVAILABLE
 from photoseder.services.interfaces import FaceDetector
-
-try:  # Optional HEIC/HEIF decoding; absent by default.
-    import pillow_heif
-
-    pillow_heif.register_heif_opener()
-except ImportError:  # pragma: no cover - depends on the local environment
-    pillow_heif = None
 
 type Hasher = Callable[[np.ndarray], int]
 
@@ -169,14 +164,19 @@ def read_image_bgr(path: Path, long_edge_hint: int = 0) -> np.ndarray:
     if image is not None:
         return image
 
-    # Fallback for formats OpenCV cannot decode (e.g. HEIC with pillow-heif).
+    # Fallback for formats OpenCV cannot decode (e.g. HEIC).
     try:
         with Image.open(path) as pil_image:
             rgb = np.asarray(pil_image.convert("RGB"))
-    except (UnidentifiedImageError, OSError, ValueError) as exc:
+    except (
+        UnidentifiedImageError,
+        Image.DecompressionBombError,
+        OSError,
+        ValueError,
+    ) as exc:
         hint = ""
-        if path.suffix.lower() in {".heic", ".heif"} and pillow_heif is None:
-            hint = " (install 'pillow-heif' to enable HEIC support)"
+        if path.suffix.lower() in {".heic", ".heif"} and not HEIC_AVAILABLE:
+            hint = " (install 'pi-heif' to enable HEIC support)"
         raise ImageReadError(f"Unsupported or corrupt image{hint}") from exc
     return cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR)
 
@@ -562,7 +562,8 @@ class OpenCvImageAnalyzer:
 
         Args:
             path: Image file.
-            fallback_mtime: File modification time used when EXIF has no date.
+            fallback_mtime: File modification time, the last resort when neither EXIF,
+                Google Takeout nor the file name gives a date.
 
         Returns:
             ``(stored_width, stored_height, orientation_tag, captured_at)``.
@@ -581,12 +582,18 @@ class OpenCvImageAnalyzer:
                     or exif_ifd.get(_EXIF_DATETIME_DIGITIZED)
                     or exif.get(_EXIF_DATETIME)
                 )
-        except (UnidentifiedImageError, OSError, ValueError, SyntaxError) as exc:
+        except (
+            UnidentifiedImageError,
+            Image.DecompressionBombError,
+            OSError,
+            ValueError,
+            SyntaxError,
+        ) as exc:
             raise ImageReadError(f"Unsupported or corrupt image: {exc}") from exc
 
         if not isinstance(orientation_tag, int) or not 1 <= orientation_tag <= 8:
             orientation_tag = 1
-        captured_at = _parse_exif_datetime(raw_date) or datetime.fromtimestamp(fallback_mtime)
+        captured_at = _parse_exif_datetime(raw_date) or fallback_date(path, fallback_mtime)
         return int(width), int(height), orientation_tag, captured_at
 
 

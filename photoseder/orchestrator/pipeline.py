@@ -22,14 +22,21 @@ Consistency rules enforced here:
     * After the organizer moves files (or an undo moves them back) and after
       the EXIF writer changes a file, the cached path / fingerprint is
       updated so the next scan does not re-analyze anything.
-    * Every mutating method saves the state.
+    * Every mutating method saves the state, once, when it is done.
+    * Every mutating method first looks whether another window saved the same
+      folder in the meantime, and continues from what that window saved.
+    * Keep/reject decisions and page edits can be undone step by step
+      (:meth:`Pipeline.undo_edit`) until the folder is scanned again.
 """
 
 from __future__ import annotations
 
 import dataclasses
+import functools
 import os
-from collections import Counter
+import tempfile
+import time
+from collections import Counter, deque
 from collections.abc import Callable, Sequence
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass, field
@@ -55,6 +62,7 @@ from photoseder.domain.models import (
     OrganizeOptions,
     PhotoItem,
     ProjectState,
+    focal_point,
     new_id,
 )
 from photoseder.services.album_planner import (
@@ -66,8 +74,10 @@ from photoseder.services.album_planner import (
     suggest_removals,
 )
 from photoseder.services.analyzer import OpenCvImageAnalyzer
+from photoseder.services.browser import html_to_pdf, is_own_pdf
+from photoseder.services.decision_sync import nearest_parent_state, pull_decisions
 from photoseder.services.deduplicator import BURST_REJECTION_REASON, BurstDeduplicator
-from photoseder.services.exporter import HtmlAlbumExporter
+from photoseder.services.exporter import GENERATOR_TAG, HtmlAlbumExporter
 from photoseder.services.interfaces import (
     Analyzer,
     Deduplicator,
@@ -91,6 +101,62 @@ DEFAULT_ALBUM_FILENAME = "PhotoSeder_Album.html"
 DEFAULT_PORTABLE_FOLDER = "PhotoSeder_Album_Portable"
 PAGE_FOLDERS_DIR = "Album_Pages"
 MANUAL_REJECTION_REASON = "Rejected manually"
+MAX_UNDO_STEPS = 50
+
+#: What :meth:`Pipeline.undo_edit` restores for one photo.
+_DECISION_FIELDS = (
+    "is_selected",
+    "rejection_category",
+    "rejection_reason",
+    "scene",
+    "star_rating",
+    "scene_locked",
+    "rating_locked",
+    "selection_locked",
+    "focal_x",
+    "focal_y",
+    "focal_locked",
+    "caption",
+)
+
+
+@dataclass(slots=True)
+class _Snapshot:
+    """The user's decisions and the album pages at one moment."""
+
+    photos: dict[str, tuple[object, ...]]
+    pages: list[dict[str, object]]
+    cover_photo_id: str
+
+
+def _edit(*, undoable: bool = True) -> Callable:
+    """Mark a pipeline method that changes the state.
+
+    The outermost such call picks up what another window saved, remembers the
+    previous decisions for undo, and writes the state file once at the end, no
+    matter how many other marked methods it calls.
+    """
+
+    def decorate(method: Callable) -> Callable:
+        @functools.wraps(method)
+        def wrapper(self: Pipeline, *args: object, **kwargs: object) -> object:
+            if self._edit_depth:
+                return method(self, *args, **kwargs)
+            self.refresh()
+            before = self._snapshot() if undoable else None
+            self._edit_depth += 1
+            try:
+                return method(self, *args, **kwargs)
+            finally:
+                self._edit_depth -= 1
+                if before is not None and before != self._snapshot():
+                    self._history.append(before)
+                if self._unsaved:
+                    self.save()
+
+        return wrapper
+
+    return decorate
 
 
 @dataclass(slots=True)
@@ -108,6 +174,8 @@ class ScanReport:
         reanalyzed_all: Every image was read again (the cached measurements were
             from an older analyzer, or a scan from scratch was asked for).
         forced: The user asked for a scan from scratch.
+        synced: Photos whose decision was taken over from the main folder or from
+            a day folder, where it was made later.
         config_changed: The thresholds differed from the ones the saved
             decisions were computed with, so they were re-evaluated.
     """
@@ -121,6 +189,7 @@ class ScanReport:
     reanalyzed_all: bool = False
     forced: bool = False
     config_changed: bool = False
+    synced: int = 0
 
     @property
     def full_scan(self) -> bool:
@@ -252,7 +321,12 @@ class Pipeline:
         self._exporter: Exporter = exporter or HtmlAlbumExporter()
         self._state_store: StateStore = state_store or JsonStateStore()
         self._max_workers = max_workers or min(8, os.cpu_count() or 2)
-        self._state = self._state_store.load(root) or ProjectState(root=root)
+        self.save_error = ""
+        self._edit_depth = 0
+        self._unsaved = False
+        self._history: deque[_Snapshot] = deque(maxlen=MAX_UNDO_STEPS)
+        self._disk_signature = self._read_signature()
+        self._state = self._state_store.load(root) or self._new_state()
 
     # ------------------------------------------------------------ accessors
 
@@ -272,11 +346,97 @@ class Pipeline:
         return bool(self._state.photos)
 
     def save(self) -> None:
-        """Persist the current state."""
-        self._state_store.save(self._state)
+        """Persist the current state (at the end of the running edit, if any).
+
+        A failure (full disk, read-only folder) does not raise: it is kept in
+        :attr:`save_error`.
+        """
+        self._unsaved = True
+        if self._edit_depth:
+            return
+        try:
+            self._state_store.save(self._state)
+        except OSError as exc:
+            # The decisions stay in memory and the next change saves them; the
+            # screen shows ``save_error`` until then.
+            self.save_error = str(exc)
+            return
+        self.save_error = ""
+        self._unsaved = False
+        self._disk_signature = self._read_signature()
+
+    def refresh(self) -> bool:
+        """Load the state again if another window saved this folder.
+
+        Returns:
+            ``True`` when a newer state was loaded.
+        """
+        signature = self._read_signature()
+        if signature is None or signature == self._disk_signature:
+            return False
+        loaded = self._state_store.load(self._root)
+        self._disk_signature = self._read_signature()
+        if loaded is None:
+            return False
+        self._state = loaded
+        self._history.clear()
+        return True
+
+    def _read_signature(self) -> object:
+        """Identity of the saved state on disk (``None`` if the store has none)."""
+        read = getattr(self._state_store, "signature", None)
+        return read(self._root) if read is not None else None
+
+    def _new_state(self) -> ProjectState:
+        """Empty state; a day folder starts with the settings of its main folder."""
+        state = ProjectState(root=self._root)
+        parent = nearest_parent_state(self._root)
+        if parent is not None:
+            state.config = dataclasses.replace(parent.config)
+        return state
+
+    # ---------------------------------------------------------- undo of edits
+
+    def _snapshot(self) -> _Snapshot:
+        """Copy everything :meth:`undo_edit` can bring back."""
+        return _Snapshot(
+            photos={
+                pid: tuple(getattr(photo, name) for name in _DECISION_FIELDS)
+                for pid, photo in self._state.photos.items()
+            },
+            pages=[page.to_dict() for page in self._state.pages],
+            cover_photo_id=self._state.cover_photo_id,
+        )
+
+    def can_undo_edit(self) -> bool:
+        """``True`` when a decision or a page edit can be undone."""
+        return bool(self._history)
+
+    @_edit(undoable=False)
+    def undo_edit(self) -> bool:
+        """Undo the last keep/reject decision or album edit.
+
+        Returns:
+            ``False`` when there was nothing to undo.
+        """
+        if not self._history:
+            return False
+        previous = self._history.pop()
+        for pid, values in previous.photos.items():
+            photo = self._state.photos.get(pid)
+            if photo is None or values == tuple(getattr(photo, n) for n in _DECISION_FIELDS):
+                continue
+            for name, value in zip(_DECISION_FIELDS, values, strict=True):
+                setattr(photo, name, value)
+            photo.decided_at = time.time()
+        self._state.pages = [AlbumPage.from_dict(page) for page in previous.pages]
+        self._state.cover_photo_id = previous.cover_photo_id
+        self.curate()
+        return True
 
     # ----------------------------------------------------- scan and curate
 
+    @_edit(undoable=False)
     def scan_and_analyze(
         self, progress: ProgressCallback | None = None, *, from_scratch: bool = False
     ) -> ScanReport:
@@ -295,6 +455,8 @@ class Pipeline:
         Returns:
             Counts of analyzed, cached, moved and removed files plus errors.
         """
+        self._repath_interrupted()
+        self._history.clear()
         state = self._state
         discovered = self._state_store.discover(self._root, self._organizer.linked_copies())
         diff = self._state_store.diff(state, discovered)
@@ -341,8 +503,8 @@ class Pipeline:
                     previous = by_path.get(rel_path)
                     try:
                         photo = future.result()
-                    except (OSError, ValueError, RuntimeError) as exc:
-                        report.errors[rel_path] = str(exc)
+                    except Exception as exc:  # one bad file must never stop the scan
+                        report.errors[rel_path] = str(exc) or type(exc).__name__
                         if previous is not None:
                             state.photos.pop(previous.photo_id, None)
                     else:
@@ -357,13 +519,32 @@ class Pipeline:
         report.config_changed = bool(state.config_hash) and (
             state.config_hash != state.config.fingerprint()
         )
+        report.synced = pull_decisions(state)
         report.rescored = self.curate()
         return report
+
+    def _repath_interrupted(self) -> None:
+        """Follow files that were moved just before a crash cut a batch short."""
+        recover = getattr(self._organizer, "recover_interrupted", None)
+        batch = recover() if recover is not None else None
+        for transaction in batch.transactions if batch is not None else ():
+            photo = self._state.photos.get(transaction.photo_id)
+            if (
+                photo is not None
+                and transaction.executed
+                and transaction.mode is FileActionMode.MOVE
+                and photo.absolute_path(self._root) == Path(transaction.source)
+            ):
+                self._repath(transaction.photo_id, Path(transaction.destination))
 
     @staticmethod
     def _inherit_identity(photo: PhotoItem, previous: PhotoItem) -> None:
         """Carry the id and manual decisions of a re-analyzed photo over."""
         photo.photo_id = previous.photo_id
+        photo.caption, photo.decided_at = previous.caption, previous.decided_at
+        if previous.focal_locked:
+            photo.focal_x, photo.focal_y = previous.focal_x, previous.focal_y
+            photo.focal_locked = True
         if previous.scene_locked:
             photo.scene, photo.scene_locked = previous.scene, True
         if previous.rating_locked:
@@ -374,6 +555,7 @@ class Pipeline:
             photo.rejection_category = previous.rejection_category
             photo.rejection_reason = previous.rejection_reason
 
+    @_edit(undoable=False)
     def curate(self) -> int:
         """Re-apply all automatic decisions and save.
 
@@ -406,6 +588,7 @@ class Pipeline:
         """Whether the saved decisions were computed with the current thresholds."""
         return self._state.config_hash == self._state.config.fingerprint()
 
+    @_edit(undoable=False)
     def update_config(self, config: AnalysisConfig) -> RescoreReport:
         """Apply new thresholds; no image is re-read.
 
@@ -458,11 +641,13 @@ class Pipeline:
 
     # ------------------------------------------------------ manual curation
 
+    @_edit()
     def set_selected(self, photo_id: str, selected: bool) -> None:
         """Restore a photo to the keepers or reject it manually."""
         photo = self._state.photos[photo_id]
         photo.is_selected = selected
         photo.selection_locked = True
+        photo.decided_at = time.time()
         if selected:
             photo.rejection_category = RejectionCategory.NONE
             photo.rejection_reason = None
@@ -489,6 +674,7 @@ class Pipeline:
         ]
         return max(kept, key=lambda p: p.metrics.overall_score, default=None)
 
+    @_edit()
     def swap_burst_winner(self, photo_id: str) -> PhotoItem:
         """Keep ``photo_id`` instead of the photo that won its burst.
 
@@ -517,28 +703,35 @@ class Pipeline:
         winner.selection_locked = True
         winner.rejection_category = RejectionCategory.DUPLICATE
         winner.rejection_reason = BURST_REJECTION_REASON
+        photo.decided_at = winner.decided_at = time.time()
         self._sync_album()
         self.save()
         return winner
 
+    @_edit()
     def set_scene(self, photo_id: str, scene: SceneType) -> None:
         """Override a photo's scene type."""
         photo = self._state.photos[photo_id]
         photo.scene = scene
         photo.scene_locked = True
+        photo.decided_at = time.time()
         self.save()
 
+    @_edit()
     def set_rating(self, photo_id: str, stars: int) -> None:
         """Override a photo's star rating (clamped to 1-5)."""
         photo = self._state.photos[photo_id]
         photo.star_rating = min(max(int(stars), 1), 5)
         photo.rating_locked = True
+        photo.decided_at = time.time()
         self.save()
 
+    @_edit()
     def reset_overrides(self, photo_id: str) -> None:
         """Drop all manual decisions for a photo and re-curate."""
         photo = self._state.photos[photo_id]
         photo.scene_locked = photo.rating_locked = photo.selection_locked = False
+        photo.decided_at = time.time()
         self.curate()
 
     # ---------------------------------------------------------- organization
@@ -594,6 +787,7 @@ class Pipeline:
             self._organize_options(strategy, options) or options,
         )
 
+    @_edit(undoable=False)
     def execute_organization(
         self,
         strategy: OrganizationStrategy,
@@ -646,12 +840,13 @@ class Pipeline:
         """``True`` when there is an organization batch to undo."""
         return self._organizer.can_undo()
 
+    @_edit(undoable=False)
     def undo_last_organization(self) -> OperationBatch | None:
         """Undo the most recent organization batch and restore paths."""
         batch = self._organizer.undo_last_operation()
         if batch is None:
             return None
-        for transaction in batch.transactions:
+        for transaction in reversed(batch.transactions):
             reverted = not transaction.executed and transaction.note == "Reverted"
             if reverted and transaction.mode is FileActionMode.MOVE:
                 self._repath(transaction.photo_id, Path(transaction.source))
@@ -670,6 +865,7 @@ class Pipeline:
 
     # -------------------------------------------------------------- metadata
 
+    @_edit(undoable=False)
     def write_metadata(
         self,
         progress: ProgressCallback | None = None,
@@ -729,6 +925,7 @@ class Pipeline:
             if photo.is_selected and (cluster_id is None or photo.cluster_id == cluster_id)
         ]
 
+    @_edit()
     def generate_album(
         self, max_photos_per_page: int = 4, chapter_breaks: bool = True
     ) -> list[AlbumPage]:
@@ -754,6 +951,7 @@ class Pipeline:
         self.save()
         return pages
 
+    @_edit()
     def generate_chapter(self, cluster_id: str, max_photos_per_page: int = 4) -> list[AlbumPage]:
         """Build (or rebuild) the pages of one event, keeping the others.
 
@@ -803,6 +1001,7 @@ class Pipeline:
         """The album's name (empty if not set)."""
         return self._state.album_title
 
+    @_edit(undoable=False)
     def set_album_title(self, title: str) -> None:
         """Name the album; the name is used for the cover and the file names."""
         self._state.album_title = title.strip()
@@ -813,6 +1012,7 @@ class Pipeline:
         """The page and photo count the user is aiming for, if set."""
         return AlbumGoal.from_dict(self._state.album_goal) if self._state.album_goal else None
 
+    @_edit(undoable=False)
     def set_album_goal(self, pages: int, photos_per_page: int) -> AlbumGoal:
         """Set how many pages and how many photos per page the album should have.
 
@@ -824,6 +1024,7 @@ class Pipeline:
         self.save()
         return goal
 
+    @_edit(undoable=False)
     def clear_album_goal(self) -> None:
         """Forget the album goal."""
         self._state.album_goal = {}
@@ -908,6 +1109,7 @@ class Pipeline:
             {u.key: u.kept for u in units}, goal.target_photos, {u.key: u.available for u in units}
         )
 
+    @_edit()
     def apply_quotas(self, quotas: dict[str, int], by: GroupBy) -> list[str]:
         """Make every day or event keep the given number of photos (best photos first).
 
@@ -930,6 +1132,7 @@ class Pipeline:
                 changed.append(photo.photo_id)
         return changed
 
+    @_edit()
     def fit_to_goal(self) -> list[str]:
         """Apply :meth:`fit_suggestions` as manual decisions.
 
@@ -943,13 +1146,16 @@ class Pipeline:
             self.set_selected(photo.photo_id, keep)
         return [photo.photo_id for photo, _ in changed]
 
+    @_edit()
     def release_selection(self, photo_ids: Sequence[str]) -> None:
         """Hand the keep/reject decision of these photos back to the automatic rules."""
         for photo_id in photo_ids:
             if photo_id in self._state.photos:
                 self._state.photos[photo_id].selection_locked = False
+                self._state.photos[photo_id].decided_at = time.time()
         self.curate()
 
+    @_edit()
     def clear_album(self) -> None:
         """Remove all album pages."""
         self._state.pages = []
@@ -1016,6 +1222,7 @@ class Pipeline:
         placed = {pid for page in self._state.pages for pid in page.photo_ids}
         return [photo for photo in self.keepers() if photo.photo_id not in placed]
 
+    @_edit()
     def set_page_template(self, page_id: str, template: LayoutTemplate) -> None:
         """Switch a page's layout template.
 
@@ -1032,6 +1239,7 @@ class Pipeline:
         page.template_locked = True
         self.save()
 
+    @_edit()
     def reset_page_template(self, page_id: str) -> None:
         """Return a page to automatic template selection."""
         page = self._page(page_id)
@@ -1039,6 +1247,7 @@ class Pipeline:
         self._layout_planner.recalculate_page(page, self._state.photos)
         self.save()
 
+    @_edit()
     def reorder_photo(self, page_id: str, photo_id: str, offset: int) -> None:
         """Swap a photo with its neighbour ``offset`` slots away (-1 or +1)."""
         page = self._page(page_id)
@@ -1051,6 +1260,52 @@ class Pipeline:
             )
             self.save()
 
+    @_edit()
+    def reorder_page(self, page_id: str, photo_ids: Sequence[str]) -> None:
+        """Put the photos of a page in the given order.
+
+        Raises:
+            ValueError: ``photo_ids`` are not exactly the photos on the page.
+        """
+        page = self._page(page_id)
+        if sorted(photo_ids) != sorted(page.photo_ids):
+            raise ValueError("The new order must hold exactly the photos on the page")
+        page.photo_ids = list(photo_ids)
+        self.save()
+
+    @_edit()
+    def set_caption(self, photo_id: str, text: str) -> None:
+        """Write the text printed with a photo in the album (empty removes it)."""
+        photo = self._state.photos[photo_id]
+        photo.caption = " ".join(text.split())
+        photo.decided_at = time.time()
+        self.save()
+
+    @_edit()
+    def set_focal_point(self, photo_id: str, x: float, y: float) -> None:
+        """Choose the part of a photo that stays visible when it is cropped (percent)."""
+        photo = self._state.photos[photo_id]
+        photo.focal_x, photo.focal_y = min(max(x, 0.0), 100.0), min(max(y, 0.0), 100.0)
+        photo.focal_locked = True
+        photo.decided_at = time.time()
+        self.save()
+
+    @_edit()
+    def reset_focal_point(self, photo_id: str) -> None:
+        """Go back to the automatic focal point (the faces, or the middle)."""
+        photo = self._state.photos[photo_id]
+        photo.focal_x, photo.focal_y = focal_point(photo.metrics.faces)
+        photo.focal_locked = False
+        photo.decided_at = time.time()
+        self.save()
+
+    @_edit()
+    def set_cover_photo(self, photo_id: str) -> None:
+        """Choose the photo on the cover page (empty = text only)."""
+        self._state.cover_photo_id = photo_id if photo_id in self._state.photos else ""
+        self.save()
+
+    @_edit()
     def add_photo_to_page(self, page_id: str, photo_id: str) -> None:
         """Place a keeper on a page (removing it from any other page).
 
@@ -1078,6 +1333,7 @@ class Pipeline:
         """Move a photo from its current page to another page."""
         self.add_photo_to_page(target_page_id, photo_id)
 
+    @_edit()
     def remove_photo_from_page(self, page_id: str, photo_id: str) -> None:
         """Take a photo off a page; it returns to the unused keeper pool."""
         page = self._page(page_id)
@@ -1087,6 +1343,7 @@ class Pipeline:
             self._sync_album()
             self.save()
 
+    @_edit()
     def add_page(self, photo_id: str, after_page_id: str | None = None) -> AlbumPage:
         """Create a new page holding one unused keeper.
 
@@ -1117,6 +1374,7 @@ class Pipeline:
         self.save()
         return page
 
+    @_edit()
     def delete_page(self, page_id: str) -> None:
         """Delete a page; its photos return to the unused keeper pool."""
         page = self._page(page_id)
@@ -1124,6 +1382,7 @@ class Pipeline:
         self._sync_album()
         self.save()
 
+    @_edit()
     def move_page(self, page_id: str, offset: int) -> None:
         """Move a page earlier (-1) or later (+1) in the album."""
         index = self.page_index(page_id)
@@ -1164,7 +1423,8 @@ class Pipeline:
         Args:
             options: Title, format and image handling.
             output_path: Destination; defaults to
-                ``<folder>/PhotoSeder_Album.html``.
+                ``<folder>/PhotoSeder_Album.html``. A file of that name that
+                PhotoSeder did not write is kept, and ``_1`` is added.
 
         Returns:
             Path of the written file.
@@ -1178,9 +1438,37 @@ class Pipeline:
             self._state.pages,
             self._state.photos,
             self._root,
-            options or ExportOptions(),
-            output_path or self._root / DEFAULT_ALBUM_FILENAME,
+            self._with_cover(options or ExportOptions()),
+            _own_or_free(output_path or self._root / DEFAULT_ALBUM_FILENAME, _is_own_html),
         )
+
+    def export_pdf(self, options: ExportOptions | None = None, target: Path | None = None) -> Path:
+        """Export the album as a PDF, one page per album page.
+
+        The pages are printed by the Edge or Chrome on this computer from a
+        temporary portable album, so photos have the chosen print resolution.
+
+        Raises:
+            ValueError: If the album has no pages.
+            BrowserNotFoundError: If there is no Edge or Chrome.
+            OSError: If the PDF could not be made.
+        """
+        target = target or self._root / Path(DEFAULT_ALBUM_FILENAME).with_suffix(".pdf")
+        with tempfile.TemporaryDirectory(
+            prefix="photoseder-album-", ignore_cleanup_errors=True
+        ) as folder:
+            document = self.export_portable(options, Path(folder))
+            return html_to_pdf(document, _own_or_free(target, is_own_pdf))
+
+    def _with_cover(self, options: ExportOptions) -> ExportOptions:
+        """Add the chosen cover photo to the options."""
+        return dataclasses.replace(options, cover_photo_id=self._state.cover_photo_id)
+
+    def missing_album_files(self) -> list[str]:
+        """Names of album photos whose file is gone; they would print as empty frames."""
+        photos = self._state.photos
+        placed = [photos[pid] for page in self._state.pages for pid in page.photo_ids]
+        return [p.rel_path for p in placed if not p.absolute_path(self._root).is_file()]
 
     def export_portable(
         self, options: ExportOptions | None = None, folder: Path | None = None
@@ -1203,7 +1491,7 @@ class Pipeline:
             self._state.pages,
             self._state.photos,
             self._root,
-            options or ExportOptions(portable=True),
+            self._with_cover(options or ExportOptions(portable=True)),
             folder or self._root / DEFAULT_PORTABLE_FOLDER,
         )
 
@@ -1239,3 +1527,21 @@ class Pipeline:
         self.scan_and_analyze(progress)
         self.generate_album(max_photos_per_page, chapter_breaks)
         return self.export_album(options, output_path)
+
+
+def _is_own_html(path: Path) -> bool:
+    """Whether an HTML file was exported by PhotoSeder."""
+    try:
+        with path.open(encoding="utf-8", errors="ignore") as stream:
+            return GENERATOR_TAG in stream.read(2000)
+    except OSError:
+        return False
+
+
+def _own_or_free(path: Path, is_ours: Callable[[Path], bool]) -> Path:
+    """``path`` if it is free or our own earlier export, else the first free ``_N`` name."""
+    candidate, counter = path, 0
+    while candidate.exists() and not is_ours(candidate):
+        counter += 1
+        candidate = path.with_name(f"{path.stem}_{counter}{path.suffix}")
+    return candidate

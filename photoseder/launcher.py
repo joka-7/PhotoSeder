@@ -27,31 +27,24 @@ import webbrowser
 from pathlib import Path
 from urllib.request import urlopen
 
+from photoseder.services.browser import find_browser
+
 FROZEN = bool(getattr(sys, "frozen", False))
 BASE = Path(getattr(sys, "_MEIPASS", Path(__file__).parent.parent))
 APP = BASE / "ui_script" / "app.py" if FROZEN else Path(__file__).parent / "ui" / "app.py"
 
-_BROWSER_PATHS = (
-    r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
-    r"C:\Program Files\Microsoft\Edge\Application\msedge.exe",
-    r"C:\Program Files\Google\Chrome\Application\chrome.exe",
-    r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe",
-    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
-    "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
-)
-_BROWSER_NAMES = ("msedge", "microsoft-edge", "google-chrome", "chromium", "chrome")
-
-
-def find_browser() -> str | None:
-    """Return a Chromium-based browser that can open an app-style window."""
-    for path in _BROWSER_PATHS:
-        if Path(path).exists():
-            return path
-    for name in _BROWSER_NAMES:
-        found = shutil.which(name)
-        if found:
-            return found
-    return None
+#: The same look as ``.streamlit/config.toml``. Streamlit finds that file only when
+#: it is started from the repository folder, so the settings are passed along.
+STREAMLIT_OPTIONS = {
+    "browser.gatherUsageStats": "false",
+    "client.toolbarMode": "minimal",
+    "server.maxUploadSize": "1",
+    "theme.base": "light",
+    "theme.primaryColor": "#2f6f5e",
+    "theme.backgroundColor": "#f4f7f6",
+    "theme.secondaryBackgroundColor": "#e8efec",
+    "theme.textColor": "#1f2937",
+}
 
 
 def free_port() -> int:
@@ -92,8 +85,7 @@ def serve(port: int) -> None:
         str(port),
         "--server.fileWatcherType",
         "none",
-        "--browser.gatherUsageStats",
-        "false",
+        *(part for name, value in STREAMLIT_OPTIONS.items() for part in (f"--{name}", value)),
     ]
     cli.main()
 
@@ -137,6 +129,7 @@ def open_browser_window(url: str) -> bool:
 def self_test() -> int:
     """Exit code 0 when the native window libraries are present."""
     try:
+        import pi_heif  # noqa: F401
         import webview  # noqa: F401
     except Exception:
         return 1

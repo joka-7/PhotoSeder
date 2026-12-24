@@ -114,14 +114,20 @@ class PageSize(StrEnum):
     """Print formats supported by the HTML album exporter."""
 
     A4_LANDSCAPE = "a4_landscape"
+    A4_PORTRAIT = "a4_portrait"
+    SQUARE_20 = "square_20"
     SQUARE = "square"
+    SQUARE_30 = "square_30"
 
     @property
     def dimensions_mm(self) -> tuple[int, int]:
         """Page ``(width, height)`` in millimetres."""
         return {
             PageSize.A4_LANDSCAPE: (297, 210),
+            PageSize.A4_PORTRAIT: (210, 297),
+            PageSize.SQUARE_20: (200, 200),
             PageSize.SQUARE: (210, 210),
+            PageSize.SQUARE_30: (300, 300),
         }[self]
 
     @property
@@ -129,7 +135,10 @@ class PageSize(StrEnum):
         """Human-readable label for UI dropdowns."""
         return {
             PageSize.A4_LANDSCAPE: "A4 landscape (297 x 210 mm)",
+            PageSize.A4_PORTRAIT: "A4 portrait (210 x 297 mm)",
+            PageSize.SQUARE_20: "Square (200 x 200 mm)",
             PageSize.SQUARE: "Square (210 x 210 mm)",
+            PageSize.SQUARE_30: "Square (300 x 300 mm)",
         }[self]
 
 
