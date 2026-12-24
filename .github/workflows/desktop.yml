@@ -72,6 +72,24 @@ jobs:
           & $iscc "/DAppVersion=${{ steps.version.outputs.value }}" packaging/installer.iss
           if ($LASTEXITCODE -ne 0) { throw "Installer build failed" }
 
+      - name: Install it and start the installed program
+        shell: pwsh
+        run: |
+          $setup = Get-Item dist/PhotoSeder-Setup-*.exe
+          $install = Start-Process $setup -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART" -Wait -PassThru
+          if ($install.ExitCode -ne 0) { throw "The installer failed: $($install.ExitCode)" }
+          $exe = "$env:LOCALAPPDATA\Programs\PhotoSeder\PhotoSeder.exe"
+          $app = Start-Process $exe -ArgumentList "--no-window", "--port", "8792" -PassThru
+          $ok = $false
+          foreach ($i in 1..90) {
+            try {
+              $r = Invoke-WebRequest http://127.0.0.1:8792/_stcore/health -UseBasicParsing
+              if ($r.StatusCode -eq 200) { $ok = $true; break }
+            } catch { Start-Sleep -Seconds 1 }
+          }
+          if (-not $ok) { throw "The installed program did not start" }
+          Stop-Process -Id $app.Id -Force
+
       - name: Portable zip
         shell: pwsh
         run: |
