@@ -27,11 +27,12 @@ import dataclasses
 import html
 import re
 import sys
+from collections import Counter
+from collections.abc import Callable
 from datetime import date
 from pathlib import Path
 
 import streamlit as st
-import streamlit.components.v1 as components
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 if str(_REPO_ROOT) not in sys.path:  # Allows running without `pip install -e .`
@@ -50,6 +51,9 @@ from photoseder.domain.enums import (  # noqa: E402
 )
 from photoseder.domain.models import (  # noqa: E402
     PRINT_SIZES,
+    AlbumPage,
+    AnalysisConfig,
+    FileTransaction,
     OrganizeOptions,
     PhotoItem,
 )
@@ -63,6 +67,7 @@ from photoseder.services.album_planner import (  # noqa: E402
     AlbumFit,
     FitStatus,
 )
+from photoseder.services.browser import BrowserNotFoundError  # noqa: E402
 from photoseder.services.folder_picker import pick_folder  # noqa: E402
 from photoseder.services.folders import list_photo_folders  # noqa: E402
 from photoseder.services.interfaces import ExportOptions  # noqa: E402
@@ -76,7 +81,12 @@ from photoseder.services.problems import (  # noqa: E402
     Problem,
     detect_problems,
 )
-from photoseder.services.thumbnails import ThumbnailCache, jpeg_data_uri  # noqa: E402
+from photoseder.services.thumbnails import (  # noqa: E402
+    LARGE_EDGE,
+    ThumbnailCache,
+    jpeg_data_uri,
+)
+from photoseder.ui.arranger import arrange_photos  # noqa: E402
 from photoseder.ui.i18n import DEFAULT_LANGUAGE, EN, LANGUAGES, translate  # noqa: E402
 from photoseder.ui.style import (  # noqa: E402
     BASE_CSS,
@@ -87,6 +97,7 @@ from photoseder.ui.style import (  # noqa: E402
 )
 
 GALLERY_COLUMNS = 4
+BLEED_MM = 3
 DEFAULT_PER_PAGE = 24
 
 STATUS_ALL = "all"
@@ -121,6 +132,15 @@ STRATEGY_KEYS: dict[OrganizationStrategy, str] = {
     OrganizationStrategy.BY_PAGE: "st_page",
     OrganizationStrategy.RENAME_BY_DATE: "st_rename",
 }
+
+_NORMAL = AnalysisConfig()
+#: How strict the culling is: ``blur_threshold, reject_threshold, exposure_gate``.
+STRICTNESS: dict[str, tuple[float, float, float]] = {
+    "lenient": (50.0, 0.30, 0.30),
+    "normal": (_NORMAL.blur_threshold, _NORMAL.reject_threshold, _NORMAL.exposure_gate),
+    "strict": (160.0, 0.50, 0.50),
+}
+CUSTOM_STRICTNESS = "custom"
 
 MODE_KEYS: dict[FileActionMode, str] = {
     FileActionMode.MOVE: "mode_move",
@@ -177,6 +197,11 @@ def lk(name: str) -> str:
 def t(key: str, **values: object) -> str:
     """Translate ``key`` into the active language."""
     return translate(lang(), key, **values)
+
+
+def pages_text(count: int) -> str:
+    """``one page`` / ``5 pages`` in the active language."""
+    return t("page_one") if count == 1 else t("page_many", n=count)
 
 
 def translate_error(error: Exception) -> str:
@@ -249,7 +274,7 @@ def thumbnails() -> ThumbnailCache:
 
 
 def flash(message: str, kind: str = "success") -> None:
-    """Queue a message to show at the top of the next rerun (and as a toast)."""
+    """Queue a message for the next rerun (see :func:`show_flashes`)."""
     st.session_state.setdefault("flash", []).append((kind, message))
 
 
@@ -259,13 +284,54 @@ def show_flashes() -> None:
     The messages are drawn inside a container that is created on every run,
     whether or not there is anything to show. That keeps the position of the
     elements below it (notably the tab bar) stable, so Streamlit does not
-    reset the active tab when a message appears or disappears. Each message is
-    also shown as a toast, which stays visible even when the page is scrolled.
+    reset the active tab when a message appears or disappears.
+
+    Good news appears once, as a toast that is visible wherever the page is
+    scrolled. Warnings and errors stay on the page until the next action.
     """
     area = st.container()
     for kind, message in st.session_state.pop("flash", []):
-        getattr(area, kind)(message)
-        st.toast(message)
+        if kind in ("success", "info"):
+            st.toast(message, duration="long")
+        else:
+            getattr(area, kind)(message)
+
+
+def confirm(title: str, text: str, button: str, action: Callable[[], None]) -> None:
+    """Ask before doing something that changes files or replaces work."""
+
+    @st.dialog(title)
+    def ask() -> None:
+        st.markdown(text)
+        yes, no = st.columns(2)
+        if yes.button(button, type="primary", width="stretch", key="confirm_yes"):
+            try:
+                action()
+            except (OSError, ValueError) as exc:
+                flash(t("action_failed", error=translate_error(exc)), "error")
+            st.rerun()
+        if no.button(t("cancel"), width="stretch", key="confirm_no"):
+            st.rerun()
+
+    ask()
+
+
+def on_undo_edit() -> None:
+    """Callback: undo the last keep/reject decision or album edit."""
+    if pipeline().undo_edit():
+        flash(t("edit_undone"))
+
+
+def render_undo_edit(where: str) -> None:
+    """Button that undoes the last decision or page edit."""
+    st.button(
+        t("undo_edit"),
+        key=f"undo_edit_{where}",
+        icon=":material/undo:",
+        on_click=on_undo_edit,
+        disabled=not pipeline().can_undo_edit(),
+        help=t("undo_edit_help"),
+    )
 
 
 def stars_text(count: int) -> str:
@@ -325,11 +391,17 @@ def open_folder(folder_text: str, *, home: bool = True, from_scratch: bool = Fal
 
     st.session_state["pipeline"] = pipe
     st.session_state["thumbnails"] = ThumbnailCache(pipe.root)
+    st.session_state["large_images"] = ThumbnailCache(pipe.root, LARGE_EDGE, "large")
+    for key in ("export_path", "portable_path", "pdf_path", "fit_undo"):
+        st.session_state.pop(key, None)
     if home or "home_root" not in st.session_state:
         st.session_state["home_root"] = str(pipe.root)
     for key in ("preview", "page_number", "gallery_page", "metadata_report"):
         st.session_state.pop(key, None)
-    run_scan(pipe, from_scratch=from_scratch)
+    try:
+        run_scan(pipe, from_scratch=from_scratch)
+    except OSError as exc:
+        flash(t("cannot_open", error=exc), "error")
 
 
 def run_scan(pipe: Pipeline, *, from_scratch: bool = False) -> None:
@@ -350,6 +422,8 @@ def run_scan(pipe: Pipeline, *, from_scratch: bool = False) -> None:
         flash(t("scan_changes", new=result.analyzed, same=result.cached))
     else:
         flash(t("scan_nochange", n=total))
+    if result.synced:
+        flash(t("scan_synced", n=result.synced))
     extras = []
     if result.moved:
         extras.append(t("scan_moved", n=result.moved))
@@ -430,6 +504,23 @@ def browse_for_folder() -> None:
         st.session_state["browse_failed"] = True
 
 
+def current_strictness(config: AnalysisConfig) -> str:
+    """Name of the preset the settings match, or ``custom``."""
+    values = (config.blur_threshold, config.reject_threshold, config.exposure_gate)
+    return next((name for name, preset in STRICTNESS.items() if preset == values), "custom")
+
+
+def set_strictness(name: str) -> None:
+    """Callback: move the three quality sliders to a preset."""
+    if name not in STRICTNESS:
+        return
+    key = f"{lk('cfg')}_{pipeline().root}"
+    blur, reject, exposure = STRICTNESS[name]
+    st.session_state[f"{key}_blur"] = int(blur)
+    st.session_state[f"{key}_reject"] = reject
+    st.session_state[f"{key}_exposure"] = exposure
+
+
 def render_sidebar() -> None:
     """Language, folder selection and analysis settings."""
     st.sidebar.radio(
@@ -482,17 +573,42 @@ def render_sidebar() -> None:
 
     render_folder_navigation(pipe)
 
+    key = f"{lk('cfg')}_{pipe.root}"  # each folder keeps its own sliders
+    if pipe.refresh():  # another window saved this folder: show what it chose
+        for name in [n for n in st.session_state if str(n).startswith(key)]:
+            del st.session_state[name]
+        flash(t("reloaded"), "info")
     config = pipe.state.config
     st.sidebar.subheader(t("settings_title"))
     st.sidebar.caption(t("settings_intro"))
-    key = f"{lk('cfg')}_{pipe.root}"  # each folder keeps its own sliders
-    side = st.sidebar
+    # These three are also set by the presets, so their value lives in the session.
+    st.session_state.setdefault(f"{key}_blur", int(config.blur_threshold))
+    st.session_state.setdefault(f"{key}_reject", float(config.reject_threshold))
+    st.session_state.setdefault(f"{key}_exposure", float(config.exposure_gate))
+    level = current_strictness(
+        dataclasses.replace(
+            config,
+            blur_threshold=float(st.session_state[f"{key}_blur"]),
+            reject_threshold=st.session_state[f"{key}_reject"],
+            exposure_gate=st.session_state[f"{key}_exposure"],
+        )
+    )
+    st.session_state[f"{key}_level"] = level
+    st.sidebar.radio(
+        t("strictness"),
+        [*STRICTNESS, *([CUSTOM_STRICTNESS] if level == CUSTOM_STRICTNESS else [])],
+        format_func=lambda name: t(f"strict_{name}"),
+        key=f"{key}_level",
+        horizontal=True,
+        help=t("strictness_help"),
+        on_change=lambda: set_strictness(st.session_state[f"{key}_level"]),
+    )
+    side = st.sidebar.expander(t("advanced"))
     side.markdown(f"**{t('quality_section')}**")
     blur = side.slider(
         t("blur"),
         20,
         400,
-        int(config.blur_threshold),
         step=10,
         help=t("blur_help"),
         key=f"{key}_blur",
@@ -501,7 +617,6 @@ def render_sidebar() -> None:
         t("reject_score"),
         0.20,
         0.70,
-        float(config.reject_threshold),
         step=0.01,
         help=t("reject_score_help"),
         key=f"{key}_reject",
@@ -510,7 +625,6 @@ def render_sidebar() -> None:
         t("exposure_gate"),
         0.10,
         0.70,
-        float(config.exposure_gate),
         step=0.01,
         help=t("exposure_gate_help"),
         key=f"{key}_exposure",
@@ -607,16 +721,8 @@ def render_sidebar() -> None:
         st.session_state["last_rescore"] = t(
             "settings_last", out=report.newly_rejected, back=report.newly_kept
         )
-        flash(
-            t(
-                "rescored",
-                n=report.rescored,
-                out=report.newly_rejected,
-                back=report.newly_kept,
-            )
-        )
     stats = pipe.stats()
-    st.sidebar.success(
+    st.sidebar.info(
         t("settings_now", kept=stats.keepers, total=stats.total)
         + " "
         + st.session_state.get("last_rescore", "")
@@ -699,7 +805,7 @@ def card_image_html(photo: PhotoItem, problems: list[Problem]) -> str | None:
     except OSError:
         return None
     labels = "".join(
-        f'<span style="background:{"#c0392b" if p.is_serious else "#d97706"};color:#fff;'
+        f'<span style="background:{"#c0392b" if p.is_serious else "#b45309"};color:#fff;'
         "padding:2px 9px;border-radius:12px;font-size:12px;font-weight:600;"
         f'box-shadow:0 1px 3px rgba(0,0,0,.4)">{"⛔" if p.is_serious else "⚠"} '
         f"{t(f'prob_{p.value}')}</span>"
@@ -791,16 +897,6 @@ def render_photo_card(photo: PhotoItem) -> None:
             width="stretch",
         )
 
-        if photo.is_selected and not photo.selection_locked:
-            st.button(
-                t("pin_btn"),
-                key=f"pin_{photo.photo_id}",
-                on_click=on_toggle_selected,
-                args=(photo.photo_id, True),
-                help=t("pin_help"),
-                width="stretch",
-            )
-
         if (
             not photo.is_selected
             and photo.burst_id is not None
@@ -809,76 +905,91 @@ def render_photo_card(photo: PhotoItem) -> None:
         ):
             open_comparison(photo.photo_id)
 
-        scene_key, rating_key = lk(f"scene_{photo.photo_id}"), f"rating_{photo.photo_id}"
-        st.session_state[scene_key] = photo.scene.value
-        st.session_state[rating_key] = photo.star_rating
-        left, right = st.columns(2)
-        left.selectbox(
-            t("scene_field"),
-            [scene.value for scene in SceneType],
-            key=scene_key,
-            format_func=lambda value: scene_name(SceneType(value)),
-            on_change=on_scene_change,
-            args=(photo.photo_id, scene_key),
-            help=t("scene_help"),
-        )
-        right.selectbox(
-            t("stars_field"),
-            [5, 4, 3, 2, 1],
-            key=rating_key,
-            on_change=on_rating_change,
-            args=(photo.photo_id, rating_key),
-        )
-
         with st.popover(t("details"), width="stretch"):
-            st.markdown(
-                f"`{photo.rel_path}`  \n"
-                + t(
-                    "detail_size",
-                    w=photo.width,
-                    h=photo.height,
-                    mp=f"{photo.megapixels:.1f}",
-                    shape=shape_name(photo.orientation),
-                )
-            )
-            print_line = (
-                t("detail_print", size=photo.print_size.name, score=f"{photo.print_score:.2f}")
-                if photo.print_size
-                else t("detail_print_none", score=f"{photo.print_score:.2f}")
-            )
-            lines = [
-                t(
-                    "detail_sharp",
-                    v=f"{metrics.sharpness:.2f}",
-                    raw=f"{metrics.laplacian_variance:.0f}",
-                ),
-                t(
-                    "detail_expo",
-                    v=f"{metrics.exposure:.2f}",
-                    low=f"{metrics.clipped_low:.1%}",
-                    high=f"{metrics.clipped_high:.1%}",
-                ),
-                t("detail_res", v=f"{metrics.resolution:.2f}"),
-                print_line,
-                t(
-                    "detail_faces",
-                    n=metrics.face_count,
-                    area=f"{metrics.face_area_ratio:.1%}",
-                    eyes=f"{metrics.eyes_open:.2f}",
-                ),
-                t("detail_event", event=event_label(photo.cluster_id or "-", lang())),
-            ]
-            if photo.burst_id:
-                lines.append(t("detail_burst"))
-            st.markdown("\n".join(f"- {line}" for line in lines))
-            locked = photo.scene_locked or photo.rating_locked or photo.selection_locked
-            st.button(
-                t("reset_auto"),
-                key=f"reset_{photo.photo_id}",
-                on_click=on_reset_overrides,
-                args=(photo.photo_id,),
-                disabled=not locked,
-            )
+            render_photo_details(photo)
+
+
+def render_photo_details(photo: PhotoItem) -> None:
+    """What stands behind a card: pin, type, stars and the measurements."""
+    metrics = photo.metrics
+    if photo.is_selected and not photo.selection_locked:
+        st.button(
+            t("pin_btn"),
+            key=f"pin_{photo.photo_id}",
+            on_click=on_toggle_selected,
+            args=(photo.photo_id, True),
+            help=t("pin_help"),
+            width="stretch",
+        )
+    scene_key, rating_key = lk(f"scene_{photo.photo_id}"), f"rating_{photo.photo_id}"
+    st.session_state[scene_key] = photo.scene.value
+    st.session_state[rating_key] = photo.star_rating
+    left, right = st.columns(2)
+    left.selectbox(
+        t("scene_field"),
+        [scene.value for scene in SceneType],
+        key=scene_key,
+        format_func=lambda value: scene_name(SceneType(value)),
+        on_change=on_scene_change,
+        args=(photo.photo_id, scene_key),
+        help=t("scene_help"),
+    )
+    right.selectbox(
+        t("stars_field"),
+        [5, 4, 3, 2, 1],
+        key=rating_key,
+        on_change=on_rating_change,
+        args=(photo.photo_id, rating_key),
+    )
+
+    st.markdown(
+        f"`{photo.rel_path}`  \n"
+        + t(
+            "detail_size",
+            w=photo.width,
+            h=photo.height,
+            mp=f"{photo.megapixels:.1f}",
+            shape=shape_name(photo.orientation),
+        )
+    )
+    print_line = (
+        t("detail_print", size=photo.print_size.name, score=f"{photo.print_score:.2f}")
+        if photo.print_size
+        else t("detail_print_none", score=f"{photo.print_score:.2f}")
+    )
+    lines = [
+        t(
+            "detail_sharp",
+            v=f"{metrics.sharpness:.2f}",
+            raw=f"{metrics.laplacian_variance:.0f}",
+        ),
+        t(
+            "detail_expo",
+            v=f"{metrics.exposure:.2f}",
+            low=f"{metrics.clipped_low:.1%}",
+            high=f"{metrics.clipped_high:.1%}",
+        ),
+        t("detail_res", v=f"{metrics.resolution:.2f}"),
+        print_line,
+        t(
+            "detail_faces",
+            n=metrics.face_count,
+            area=f"{metrics.face_area_ratio:.1%}",
+            eyes=f"{metrics.eyes_open:.2f}",
+        ),
+        t("detail_event", event=event_label(photo.cluster_id or "-", lang())),
+    ]
+    if photo.burst_id:
+        lines.append(t("detail_burst"))
+    st.markdown("\n".join(f"- {line}" for line in lines))
+    locked = photo.scene_locked or photo.rating_locked or photo.selection_locked
+    st.button(
+        t("reset_auto"),
+        key=f"reset_{photo.photo_id}",
+        on_click=on_reset_overrides,
+        args=(photo.photo_id,),
+        disabled=not locked,
+    )
 
 
 def render_statistics(pipe: Pipeline) -> None:
@@ -963,9 +1074,117 @@ def render_gallery_nav(current: int, page_count: int, where: str) -> None:
     )
 
 
+def on_lenient() -> None:
+    """Callback: switch to the lenient preset."""
+    set_strictness("lenient")
+
+
+def render_nothing_kept(pipe: Pipeline) -> None:
+    """Say what to do when no photo (or almost none) passed the checks."""
+    photos = pipe.state.photos.values()
+    kept = sum(photo.is_selected for photo in photos)
+    if kept > len(photos) // 10 or len(photos) < 5:
+        return
+    config = pipe.state.config
+    reasons = Counter(
+        problem
+        for photo in photos
+        if photo.rejection_category is RejectionCategory.QUALITY
+        for problem in detect_problems(photo, config)
+        if problem.is_serious
+    )
+    text = t("few_kept", kept=kept, total=len(photos))
+    if reasons:
+        problem, count = reasons.most_common(1)[0]
+        text += " " + t("few_kept_reason", problem=t(f"prob_{problem.value}"), n=count)
+    st.warning(text)
+    if current_strictness(config) != "lenient":
+        st.button(t("few_kept_btn"), type="primary", on_click=on_lenient)
+    else:
+        st.caption(t("few_kept_manual"))
+
+
+def on_review(action: str) -> None:
+    """Callback of the one-by-one window: decide on or step to a photo."""
+    pipe = pipeline()
+    ids: list[str] = st.session_state["review_ids"]
+    index = st.session_state["review_index"]
+    if action in ("keep", "reject") and index < len(ids):
+        pipe.set_selected(ids[index], action == "keep")
+        st.session_state["review_done"].append(index)
+        index += 1
+    elif action == "undo" and st.session_state["review_done"]:
+        pipe.undo_edit()
+        index = st.session_state["review_done"].pop()
+    elif action in ("back", "forward"):
+        index += 1 if action == "forward" else -1
+    st.session_state["review_index"] = min(max(index, 0), len(ids))
+
+
+def open_review(photo_ids: list[str]) -> None:
+    """Open the window that shows one large photo at a time."""
+    st.session_state["review_ids"] = photo_ids
+    st.session_state["review_index"] = 0
+    st.session_state["review_done"] = []
+    st.dialog(t("review_title"), width="large", on_dismiss="rerun")(render_review)()
+
+
+def render_review() -> None:
+    """One large photo with keep / reject buttons that also answer to keys.
+
+    The keys work only while this window is open. They are digits and arrows,
+    which are the same on Hebrew and English keyboards.
+    """
+    pipe = pipeline()
+    ids: list[str] = st.session_state["review_ids"]
+    index = st.session_state["review_index"]
+    photo = pipe.state.photos.get(ids[index]) if index < len(ids) else None
+    forward_key, back_key = ("Left", "Right") if lang() == "he" else ("Right", "Left")
+
+    st.progress(index / len(ids), text=t("review_progress", i=min(index + 1, len(ids)), n=len(ids)))
+    choice = st.columns(5)
+    buttons = (
+        ("keep", "1", "primary", photo is None),
+        ("reject", "2", "secondary", photo is None),
+        ("undo", "3", "secondary", not st.session_state["review_done"]),
+        ("back", back_key, "secondary", index == 0),
+        ("forward", forward_key, "secondary", photo is None),
+    )
+    for column, (action, shortcut, kind, disabled) in zip(choice, buttons, strict=True):
+        column.button(
+            t(f"review_{action}"),
+            key=f"review_{action}",
+            shortcut=shortcut,
+            type=kind,
+            on_click=on_review,
+            args=(action,),
+            disabled=disabled,
+            width="stretch",
+        )
+    if photo is None:
+        st.success(t("review_end"))
+        return
+    if photo.is_selected:
+        status = pill_html(t("kept"), "ok")
+    else:
+        status = pill_html(reason_text(photo), "bad")
+    st.markdown(
+        f'<div class="ps-meta">{status} {stars_text(photo.star_rating)} · '
+        f"{ltr(html.escape(photo.name))} · {ltr(f'{photo.captured_at:%Y-%m-%d %H:%M}')}</div>",
+        unsafe_allow_html=True,
+    )
+    picture = st.session_state["large_images"].path_for(photo)
+    if picture is None:
+        st.warning(t("preview_missing"))
+    else:
+        with st.container(height=560, border=False, horizontal_alignment="center"):
+            st.image(str(picture), width=min(900, int(540 * photo.aspect_ratio)))
+
+
 def render_cull_tab(pipe: Pipeline) -> None:
     """Tab 1: dashboard metrics and the interactive curation gallery."""
     intro(t("cull_intro"))
+    render_nothing_kept(pipe)
     render_statistics(pipe)
 
     if pipe.state.unreadable:
@@ -1045,6 +1264,17 @@ def render_cull_tab(pipe: Pipeline) -> None:
     st.session_state["gallery_page"] = current
     start = (current - 1) * per_page
     visible = photos[start : start + per_page]
+    actions = st.columns([2, 2, 4])
+    if actions[0].button(
+        t("review_btn"),
+        type="primary",
+        icon=":material/slideshow:",
+        help=t("review_help"),
+        width="stretch",
+    ):
+        open_review([photo.photo_id for photo in photos])
+    with actions[1]:
+        render_undo_edit("cull")
     render_gallery_nav(current, page_count, "top")
     st.caption(t("showing", a=start + 1, b=start + len(visible), c=len(photos)))
 
@@ -1110,6 +1340,56 @@ def organize_options(strategy: OrganizationStrategy) -> OrganizeOptions:
     )
 
 
+def final_renames(plan: list[FileTransaction]) -> list[tuple[str, str]]:
+    """``(name now, new name)`` per photo; a photo may move through a temporary name."""
+    names: dict[str, tuple[str, str]] = {}
+    for tx in plan:
+        old = names[tx.photo_id][0] if tx.photo_id in names else Path(tx.source).name
+        names[tx.photo_id] = (old, Path(tx.destination).name)
+    return list(names.values())
+
+
+def undo_files() -> None:
+    """Undo the last file action and report what happened."""
+    try:
+        batch = pipeline().undo_last_organization()
+    except OSError as exc:
+        flash(t("action_failed", error=exc), "error")
+        return
+    st.session_state.pop("preview", None)
+    if batch is None:
+        return
+    stuck = batch.executed_count
+    flash(
+        t(
+            "undone_flash",
+            name=t(STRATEGY_KEYS[batch.strategy]),
+            n=len(batch.transactions) - stuck,
+            extra=t("undone_stuck", n=stuck) if stuck else "",
+        ),
+        "warning" if stuck else "success",
+    )
+
+
+def run_organization(
+    strategy: OrganizationStrategy, mode: FileActionMode, options: OrganizeOptions
+) -> None:
+    """Move, copy or rename the files and report what happened."""
+    batch = pipeline().execute_organization(strategy, mode, options)
+    st.session_state.pop("preview", None)
+    failed = [tx for tx in batch.transactions if not tx.executed]
+    st.session_state["organize_failed"] = [(Path(tx.source).name, tx.note) for tx in failed]
+    flash(
+        t(
+            "done_flash",
+            name=t(STRATEGY_KEYS[strategy]),
+            n=batch.executed_count,
+            extra=t("done_skipped", n=len(failed)) if failed else "",
+        ),
+        "warning" if failed else "success",
+    )
+
+
 def render_rename_section(pipe: Pipeline) -> None:
     """Rename photos: one by one, or a whole group with a name and a running number."""
     st.subheader(t("rename_header"))
@@ -1146,7 +1426,7 @@ def render_rename_section(pipe: Pipeline) -> None:
         names = pipe.numbered_names(prefix, only_kept=only_kept, start=start)
     if not names:
         return
-    plan = pipe.preview_rename(names)
+    plan = final_renames(pipe.preview_rename(names))
     if not plan:
         st.info(t("rename_same"))
         return
@@ -1154,10 +1434,10 @@ def render_rename_section(pipe: Pipeline) -> None:
     st.dataframe(
         [
             {
-                t("rename_col_old"): Path(tx.source).name,
-                t("rename_col_new"): Path(tx.destination).name,
+                t("rename_col_old"): old,
+                t("rename_col_new"): new,
             }
-            for tx in plan[:200]
+            for old, new in plan[:200]
         ],
         width="stretch",
         hide_index=True,
@@ -1166,14 +1446,16 @@ def render_rename_section(pipe: Pipeline) -> None:
         st.caption(t("rename_more", n=len(plan) - 200))
     buttons = st.columns(2)
     if buttons[0].button(t("rename_btn"), type="primary", key="rename_go"):
-        batch = pipe.rename_photos(names)
-        flash(t("rename_done", n=batch.executed_count))
-        st.rerun()
+
+        def rename() -> None:
+            pipe.rename_photos(names)
+            flash(t("rename_done", n=len(plan)))
+
+        confirm(t("rename_header"), t("confirm_rename", n=len(plan)), t("rename_btn"), rename)
     if buttons[1].button(
         t("undo_btn"), disabled=not pipe.can_undo_organization(), key="rename_undo"
     ):
-        pipe.undo_last_organization()
-        flash(t("rename_undone"))
+        undo_files()
         st.rerun()
 
 
@@ -1221,41 +1503,31 @@ def render_organize_tab(pipe: Pipeline) -> None:
             pipe.preview_organization(strategy, mode, options),
         )
     if buttons[1].button(t("run_btn"), type="primary", width="stretch"):
-        batch = pipe.execute_organization(strategy, mode, options)
-        st.session_state.pop("preview", None)
-        failed = len(batch.transactions) - batch.executed_count
-        if not batch.transactions:
+        planned = pipe.preview_organization(strategy, mode, options)
+        if not planned:
             flash(t("nothing_to_do"), "info")
-        else:
-            extra = t("done_skipped", n=failed) if failed else ""
-            flash(
-                t(
-                    "done_flash",
-                    name=t(STRATEGY_KEYS[strategy]),
-                    n=batch.executed_count,
-                    extra=extra,
-                )
-            )
-        st.rerun()
+            st.rerun()
+        st.session_state["preview"] = (signature, planned)
+        confirm(
+            t(STRATEGY_KEYS[strategy]),
+            t(f"confirm_{planned[0].mode.value}", n=len(planned)),
+            t("run_btn"),
+            lambda: run_organization(strategy, mode, options),
+        )
     if buttons[2].button(
         t("undo_btn"),
         width="stretch",
         disabled=not pipe.can_undo_organization(),
         help=t("undo_help"),
     ):
-        batch = pipe.undo_last_organization()
-        st.session_state.pop("preview", None)
-        if batch is not None:
-            stuck = batch.executed_count
-            flash(
-                t(
-                    "undone_flash",
-                    name=t(STRATEGY_KEYS[batch.strategy]),
-                    n=len(batch.transactions) - stuck,
-                    extra=t("undone_stuck", n=stuck) if stuck else "",
-                )
-            )
+        undo_files()
         st.rerun()
+
+    problems = st.session_state.pop("organize_failed", None)
+    if problems:
+        with st.expander(t("failures"), expanded=True):
+            for name, note in problems:
+                st.text(f"{name}: {note}")
 
     stored = st.session_state.get("preview")
     if stored and stored[0] == signature:
@@ -1298,15 +1570,26 @@ def render_organize_tab(pipe: Pipeline) -> None:
         help=t("target_help"),
     )
     if st.button(t("exif_btn"), type="primary"):
+        if target is MetadataTarget.XMP:
+            st.session_state["write_metadata"] = target
+        else:
+
+            def write() -> None:
+                st.session_state["write_metadata"] = target
+
+            confirm(
+                t("exif_header"), t("confirm_exif", n=len(pipe.state.photos)), t("exif_btn"), write
+            )
+    wanted = st.session_state.pop("write_metadata", None)
+    if wanted is not None:
         bar = st.progress(0.0, text=t("exif_progress"))
-        report = pipe.write_metadata(
+        st.session_state["metadata_report"] = pipe.write_metadata(
             lambda done, total, name: bar.progress(
                 done / total, text=t("exif_item", done=done, total=total, name=name)
             ),
-            target,
+            wanted,
         )
         bar.empty()
-        st.session_state["metadata_report"] = report
     report = st.session_state.get("metadata_report")
     if report is not None:
         cols = st.columns(4)
@@ -1328,21 +1611,36 @@ def progress_steps(pipe: Pipeline) -> list[tuple[str, bool]]:
     fit = pipe.album_fit()
     return [
         ("prog_scan", bool(pipe.state.photos)),
+        ("prog_cull", bool(pipe.keepers())),
         ("prog_name", bool(pipe.album_title)),
         ("prog_plan", pipe.album_goal is not None),
         ("prog_fit", fit is not None and fit.status is FitStatus.FIT),
         ("prog_album", bool(pipe.state.pages)),
-        ("prog_export", bool(st.session_state.get("export_path"))),
+        (
+            "prog_export",
+            any(st.session_state.get(k) for k in ("pdf_path", "export_path", "portable_path")),
+        ),
     ]
 
 
-NEXT_STEP_KEYS = ("", "next_name", "next_plan", "next_fit", "next_album", "next_export")
+NEXT_STEP_KEYS = (
+    "",
+    "next_cull",
+    "next_name",
+    "next_plan",
+    "next_fit",
+    "next_album",
+    "next_export",
+)
 
 
 def render_progress(pipe: Pipeline) -> None:
     """A strip of status pills and a hint for the next step."""
     steps = progress_steps(pipe)
-    pills = " ".join(pill_html(t(key), "ok" if done else "warn") for key, done in steps)
+    pills = " ".join(
+        pill_html(f"{'✓' if done else '○'} {t(key)}", "ok" if done else "todo")
+        for key, done in steps
+    )
     st.markdown(f'<div class="ps-intro">{pills}</div>', unsafe_allow_html=True)
     pending = next((index for index, (_, done) in enumerate(steps) if not done), None)
     st.caption(t("next_done") if pending is None else t(NEXT_STEP_KEYS[pending]))
@@ -1358,7 +1656,7 @@ def render_goal_banner(pipe: Pipeline) -> None:
             "goal_banner",
             kept=len(pipe.keepers()),
             target=goal.target_photos,
-            pages=goal.pages,
+            pages=pages_text(goal.pages),
             per=goal.photos_per_page,
         )
     )
@@ -1402,10 +1700,9 @@ def render_suggestions(chosen: list[PhotoItem], *, adding: bool, key: str) -> No
         st.rerun()
 
 
-def render_plan_tab(pipe: Pipeline) -> None:
-    """Tab 0: album name, size goal and help to reach it."""
-    intro(t("plan_intro"))
-    render_gphotos_button("plan")
+def render_plan(pipe: Pipeline) -> None:
+    """Album tab, part 1: name and size."""
+    st.caption(t("plan_intro"))
     key = f"plan_{pipe.root}"
     goal = pipe.album_goal
     name = st.text_input(
@@ -1439,7 +1736,7 @@ def render_plan_tab(pipe: Pipeline) -> None:
     )
     if st.button(t("plan_save"), type="primary"):
         saved = pipe.set_album_goal(int(pages), int(per_page))
-        flash(t("plan_saved", pages=saved.pages, per=saved.photos_per_page))
+        flash(t("plan_saved", pages=pages_text(saved.pages), per=saved.photos_per_page))
         st.rerun()
 
     fit = pipe.album_fit()
@@ -1451,7 +1748,7 @@ def render_plan_tab(pipe: Pipeline) -> None:
     st.success(
         t(
             "plan_summary",
-            pages=goal.pages,
+            pages=pages_text(goal.pages),
             per=goal.photos_per_page,
             needed=fit.target,
             kept=fit.selected,
@@ -1460,8 +1757,8 @@ def render_plan_tab(pipe: Pipeline) -> None:
     st.caption(t("plan_next_fit") if fit.status is not FitStatus.FIT else t("fit_fit"))
 
 
-def render_fit_tab(pipe: Pipeline) -> None:
-    """Tab: bring the number of kept photos to the plan, by days or by quality."""
+def render_fit(pipe: Pipeline) -> None:
+    """Album tab, part 2: bring the number of kept photos to the plan, by days or by quality."""
     fit = pipe.album_fit()
     if fit is None:
         st.info(t("fit_needs_plan"))
@@ -1572,6 +1869,15 @@ def render_album_tab(pipe: Pipeline) -> None:
         st.info(t("no_keepers"))
         return
 
+    st.subheader(t("plan_header"))
+    render_plan(pipe)
+    if pipe.album_goal is not None:
+        st.divider()
+        st.subheader(t("fit_header"))
+        render_fit(pipe)
+    st.divider()
+    st.subheader(t("build_header"))
+
     left, right = st.columns(2)
     max_per_page = left.slider(
         t("max_page"),
@@ -1588,24 +1894,39 @@ def render_album_tab(pipe: Pipeline) -> None:
         help=t("chapter_breaks_help"),
     )
 
-    st.subheader(t("autopilot"))
     st.caption(t("autopilot_text", n=len(keepers)))
     if st.button(t("autopilot_btn"), type="primary"):
-        pages = pipe.generate_album(max_per_page, chapter_breaks)
-        st.session_state["page_number"] = 1
-        flash(t("album_built", n=len(pages)))
-        st.rerun()
+
+        def build() -> None:
+            pages = pipe.generate_album(max_per_page, chapter_breaks)
+            st.session_state["page_number"] = 1
+            flash(t("album_built", n=pages_text(len(pages))))
+
+        if pipe.state.pages:
+            confirm(
+                t("autopilot_btn"),
+                t("confirm_rebuild", n=pages_text(len(pipe.state.pages))),
+                t("rebuild_btn"),
+                build,
+            )
+        else:
+            build()
+            st.rerun()
 
     total_pages = len(pipe.state.pages)
     if total_pages:
         unused = len(pipe.unused_keepers())
         st.success(
-            t("album_status", n=total_pages)
+            t("album_status", n=pages_text(total_pages))
             + (t("album_unplaced", n=unused) if unused else t("album_all_placed"))
         )
 
-    st.divider()
-    st.subheader(t("wizard"))
+    with st.expander(t("wizard")):
+        render_wizard(pipe, max_per_page)
+
+
+def render_wizard(pipe: Pipeline, max_per_page: int) -> None:
+    """Build or rebuild the album one event at a time."""
     st.caption(t("wizard_text"))
     built = pipe.chapters_built()
     clusters = [c for c in pipe.state.clusters if pipe.keepers(c.cluster_id)]
@@ -1643,11 +1964,13 @@ def render_album_tab(pipe: Pipeline) -> None:
     )
     if cols[1].button(t("build_this"), width="stretch"):
         pages = pipe.generate_chapter(chosen, max_per_page)
-        flash(t("chapter_flash", name=event_label(chosen, lang()), n=len(pages)))
+        flash(t("chapter_flash", name=event_label(chosen, lang()), n=pages_text(len(pages))))
         st.rerun()
     if cols[2].button(t("build_next"), width="stretch", disabled=not pending):
         pages = pipe.generate_chapter(pending[0].cluster_id, max_per_page)
-        flash(t("chapter_flash", name=event_label(pending[0].title, lang()), n=len(pages)))
+        flash(
+            t("chapter_flash", name=event_label(pending[0].title, lang()), n=pages_text(len(pages)))
+        )
         st.rerun()
     if cols[3].button(t("clear_album"), width="stretch", disabled=not pipe.state.pages):
         pipe.clear_album()
@@ -1673,6 +1996,7 @@ def export_options() -> ExportOptions:
         lone_first=st.session_state.get("export_lone_first", True),
         lone_last=st.session_state.get("export_lone_last", False),
         language=lang(),
+        bleed_mm=BLEED_MM if st.session_state.get("export_bleed") else 0,
     )
 
 
@@ -1707,13 +2031,110 @@ def on_page_action(action: str, page_id: str, photo_id: str = "", offset: int = 
                 st.session_state["page_number"] = pipe.page_index(page_id) + 1
             case "auto_template":
                 pipe.reset_page_template(page_id)
+            case "auto_focus":
+                pipe.reset_focal_point(photo_id)
+            case "cover":
+                pipe.set_cover_photo("" if pipe.state.cover_photo_id == photo_id else photo_id)
+            case "caption":
+                pipe.set_caption(photo_id, st.session_state[f"caption_{photo_id}"])
     except (ValueError, KeyError) as exc:
         flash(translate_error(exc), "error")
+
+
+def on_arrange(page_id: str, key: str) -> None:
+    """Callback: photos were dragged into a new order."""
+    order = st.session_state[key].get("order")
+    if order:
+        try:
+            pipeline().reorder_page(page_id, [str(pid) for pid in order])
+        except (ValueError, KeyError) as exc:
+            flash(translate_error(exc), "error")
+
+
+def on_focus(key: str) -> None:
+    """Callback: a point was clicked that must survive the crop."""
+    focus = st.session_state[key].get("focus")
+    if focus and focus.get("id") in pipeline().state.photos:
+        pipeline().set_focal_point(focus["id"], float(focus["x"]), float(focus["y"]))
 
 
 def on_step_page(offset: int) -> None:
     """Callback: go to the previous or next page."""
     st.session_state["page_number"] = st.session_state.get("page_number", 1) + offset
+
+
+def render_page_photo(
+    pipe: Pipeline, page: AlbumPage, slot: int, photo_id: str, other_pages: dict[str, str]
+) -> None:
+    """One photo of the open page: its caption, and a menu with everything else."""
+    photo = pipe.state.photos[photo_id]
+    row = st.columns([3, 5, 2], vertical_alignment="center")
+    row[0].markdown(
+        f"**{t('slot', n=slot + 1)}** · {ltr(html.escape(photo.name))}", unsafe_allow_html=True
+    )
+    caption_key = f"caption_{photo_id}"
+    st.session_state[caption_key] = photo.caption
+    row[1].text_input(
+        t("caption_field"),
+        key=caption_key,
+        placeholder=t("caption_field"),
+        label_visibility="collapsed",
+        max_chars=200,
+        on_change=on_page_action,
+        args=("caption", page.page_id, photo_id),
+    )
+    with row[2].popover(t("photo_menu"), width="stretch"):
+        st.button(
+            t("earlier"),
+            key=f"up_{photo_id}",
+            on_click=on_page_action,
+            args=("reorder", page.page_id, photo_id, -1),
+            disabled=slot == 0,
+            width="stretch",
+        )
+        st.button(
+            t("later"),
+            key=f"down_{photo_id}",
+            on_click=on_page_action,
+            args=("reorder", page.page_id, photo_id, 1),
+            disabled=slot == len(page.photo_ids) - 1,
+            width="stretch",
+        )
+        target_label = st.selectbox(
+            t("move_to"),
+            list(other_pages) or [t("no_free_page")],
+            key=lk(f"target_{photo_id}"),
+        )
+        st.button(
+            t("move"),
+            key=f"move_{photo_id}",
+            on_click=on_page_action,
+            args=("move", other_pages.get(target_label, ""), photo_id),
+            disabled=not other_pages,
+            width="stretch",
+        )
+        st.button(
+            t("cover_unset" if pipe.state.cover_photo_id == photo_id else "cover_set"),
+            key=f"cover_{photo_id}",
+            on_click=on_page_action,
+            args=("cover", page.page_id, photo_id),
+            width="stretch",
+        )
+        st.button(
+            t("focus_auto"),
+            key=f"focus_{photo_id}",
+            on_click=on_page_action,
+            args=("auto_focus", page.page_id, photo_id),
+            disabled=not photo.focal_locked,
+            width="stretch",
+        )
+        st.button(
+            t("remove"),
+            key=f"remove_{photo_id}",
+            on_click=on_page_action,
+            args=("remove", page.page_id, photo_id),
+            width="stretch",
+        )
 
 
 def render_studio_tab(pipe: Pipeline) -> None:
@@ -1723,11 +2144,12 @@ def render_studio_tab(pipe: Pipeline) -> None:
         st.info(t("studio_empty"))
         return
 
+    render_undo_edit("studio")
     page_count = len(pages)
     number = min(max(st.session_state.get("page_number", 1), 1), page_count)
     st.session_state["page_number"] = number
 
-    nav = st.columns([1, 2, 1, 4])
+    nav = st.columns([2, 2, 2, 5])
     nav[0].button(
         t("prev"), on_click=on_step_page, args=(-1,), disabled=number <= 1, width="stretch"
     )
@@ -1749,8 +2171,8 @@ def render_studio_tab(pipe: Pipeline) -> None:
 
     preview_col, edit_col = st.columns([3, 2])
     with preview_col:
-        html = pipe.render_page_preview(page.page_id, export_options(), thumbnails().data_uri)
-        components.html(html, height=470, scrolling=False)
+        document = pipe.render_page_preview(page.page_id, export_options(), thumbnails().data_uri)
+        st.iframe(document, height=470)
 
     with edit_col:
         options = compatible_templates(len(page.photo_ids))
@@ -1803,55 +2225,26 @@ def render_studio_tab(pipe: Pipeline) -> None:
         for index, other in enumerate(pages, start=1)
         if other.page_id != page.page_id and len(other.photo_ids) < MAX_PHOTOS_PER_PAGE
     }
+    st.caption(t("arrange_help"))
+    arrange_key = f"arrange_{page.page_id}"
+    arrange_photos(
+        [
+            {
+                "id": photo_id,
+                "name": pipe.state.photos[photo_id].name,
+                "src": thumbnails().data_uri(pipe.state.photos[photo_id]),
+                "x": pipe.state.photos[photo_id].focal_x,
+                "y": pipe.state.photos[photo_id].focal_y,
+            }
+            for photo_id in page.photo_ids
+        ],
+        rtl=lang() == "he",
+        key=arrange_key,
+        on_order=lambda: on_arrange(page.page_id, arrange_key),
+        on_focus=lambda: on_focus(arrange_key),
+    )
     for slot, photo_id in enumerate(page.photo_ids):
-        photo = pipe.state.photos[photo_id]
-        row = st.columns([1, 3, 1, 1, 2, 1, 1])
-        thumb = thumbnails().path_for(photo)
-        if thumb is not None:
-            row[0].image(str(thumb), width="stretch")
-        row[1].markdown(
-            f"**{t('slot', n=slot + 1)}** · {ltr(photo.name)}  \n"
-            f"{stars_text(photo.star_rating)} · {scene_name(photo.scene)} · "
-            f"{shape_name(photo.orientation)} · {print_size_text(photo)}",
-            unsafe_allow_html=True,
-        )
-        row[2].button(
-            t("earlier"),
-            key=f"up_{photo_id}",
-            on_click=on_page_action,
-            args=("reorder", page.page_id, photo_id, -1),
-            disabled=slot == 0,
-            width="stretch",
-        )
-        row[3].button(
-            t("later"),
-            key=f"down_{photo_id}",
-            on_click=on_page_action,
-            args=("reorder", page.page_id, photo_id, 1),
-            disabled=slot == len(page.photo_ids) - 1,
-            width="stretch",
-        )
-        target_label = row[4].selectbox(
-            t("move_to"),
-            list(other_pages) or [t("no_free_page")],
-            key=lk(f"target_{photo_id}"),
-            label_visibility="collapsed",
-        )
-        row[5].button(
-            t("move"),
-            key=f"move_{photo_id}",
-            on_click=on_page_action,
-            args=("move", other_pages.get(target_label, ""), photo_id),
-            disabled=not other_pages,
-            width="stretch",
-        )
-        row[6].button(
-            t("remove"),
-            key=f"remove_{photo_id}",
-            on_click=on_page_action,
-            args=("remove", page.page_id, photo_id),
-            width="stretch",
-        )
+        render_page_photo(pipe, page, slot, photo_id, other_pages)
 
     unused = pipe.unused_keepers()
     st.markdown(f"##### {t('unused', n=len(unused))}")
@@ -1924,15 +2317,15 @@ def render_export_section(pipe: Pipeline) -> None:
         t("file_name"), value=album_file_name(pipe.album_title), key="export_filename"
     )
     toggles = st.columns(3)
-    toggles[0].checkbox(t("embed"), value=True, key="export_embed", help=t("embed_help"))
+    toggles[0].checkbox(t("cover"), value=True, key="export_cover", help=t("cover_help"))
     toggles[1].checkbox(t("crop"), value=True, key="export_crop", help=t("crop_help"))
-    toggles[2].checkbox(t("cover"), value=True, key="export_cover")
+    toggles[2].checkbox(t("bleed"), value=False, key="export_bleed", help=t("bleed_help"))
     extras = st.columns(3)
     extras[0].selectbox(t("print_dpi"), [300, 150], key="export_dpi", help=t("print_dpi_help"))
     extras[1].checkbox(t("captions"), value=False, key="export_captions")
     extras[2].checkbox(t("badges"), value=False, key="export_badges", help=t("badges_help"))
 
-    spread_cols = st.columns(3)
+    spread_cols = st.columns(4)
     spreads = spread_cols[0].checkbox(
         t("spreads"), value=False, key="export_spreads", help=t("spreads_help")
     )
@@ -1943,9 +2336,32 @@ def render_export_section(pipe: Pipeline) -> None:
         t("lone_last"), value=False, key="export_lone_last", disabled=not spreads
     )
 
-    render_print_quality(pipe)
+    spread_cols[3].checkbox(t("embed"), value=True, key="export_embed", help=t("embed_help"))
 
-    if st.button(t("export_btn"), type="primary"):
+    render_print_quality(pipe)
+    missing = pipe.missing_album_files()
+    if missing:
+        st.warning(t("missing_files", n=len(missing)))
+        with st.expander(t("missing_list")):
+            for name in missing:
+                st.text(name)
+
+    buttons = st.columns(3)
+    if buttons[0].button(
+        t("export_pdf_btn"), type="primary", width="stretch", help=t("export_pdf_help")
+    ):
+        stem = Path(st.session_state["export_filename"].strip() or DEFAULT_ALBUM_FILENAME).stem
+        with st.spinner(t("rendering")):
+            try:
+                pdf = pipe.export_pdf(export_options(), pipe.root / f"{stem}.pdf")
+            except BrowserNotFoundError:
+                st.error(t("pdf_no_browser"))
+                return
+            except (ValueError, OSError) as exc:
+                st.error(t("export_failed", error=translate_error(exc)))
+                return
+        st.session_state["pdf_path"] = str(pdf)
+    if buttons[2].button(t("export_btn"), width="stretch", help=t("export_html_help")):
         name = Path(st.session_state["export_filename"].strip() or DEFAULT_ALBUM_FILENAME).name
         if not name.lower().endswith((".html", ".htm")):
             name += ".html"
@@ -1957,7 +2373,7 @@ def render_export_section(pipe: Pipeline) -> None:
                 return
         st.session_state["export_path"] = str(output)
 
-    if st.button(t("export_portable_btn"), help=t("export_portable_help")):
+    if buttons[1].button(t("export_portable_btn"), width="stretch", help=t("export_portable_help")):
         with st.spinner(t("rendering")):
             try:
                 portable = pipe.export_portable(export_options())
@@ -1965,6 +2381,8 @@ def render_export_section(pipe: Pipeline) -> None:
                 st.error(t("export_failed", error=translate_error(exc)))
                 return
         st.session_state["portable_path"] = str(portable.parent)
+    if st.session_state.get("pdf_path"):
+        st.success(t("pdf_saved", path=st.session_state["pdf_path"]))
     if st.session_state.get("portable_path"):
         st.success(t("portable_saved", path=st.session_state["portable_path"]))
 
@@ -2045,6 +2463,8 @@ def main() -> None:
 
     st.markdown(hero_html(t("tagline"), str(pipe.root)), unsafe_allow_html=True)
     show_flashes()
+    if pipe.save_error:
+        st.error(t("save_failed", error=pipe.save_error))
 
     if not pipe.state.photos:
         st.warning(t("no_photos"))
@@ -2053,21 +2473,9 @@ def main() -> None:
         return
 
     render_progress(pipe)
-    plan, fit, cull, organize, album, studio, guide = st.tabs(
-        [
-            t("tab_plan"),
-            t("tab_fit"),
-            t("tab_cull"),
-            t("tab_organize"),
-            t("tab_album"),
-            t("tab_studio"),
-            t("tab_guide"),
-        ]
+    cull, organize, album, studio, guide = st.tabs(
+        [t("tab_cull"), t("tab_organize"), t("tab_album"), t("tab_studio"), t("tab_guide")]
     )
-    with plan:
-        render_plan_tab(pipe)
-    with fit:
-        render_fit_tab(pipe)
     with cull:
         render_goal_banner(pipe)
         render_cull_tab(pipe)

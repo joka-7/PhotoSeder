@@ -14,9 +14,9 @@ BASE_CSS = """
 <style>
 :root {
   --ps-brand: #2f6f5e; --ps-brand-dark: #245749; --ps-brand-soft: #e3efeb;
-  --ps-ink: #1f2937; --ps-muted: #6b7280; --ps-line: #e3e8e6; --ps-card: #ffffff;
+  --ps-ink: #1f2937; --ps-muted: #5b6472; --ps-line: #e3e8e6; --ps-card: #ffffff;
   --ps-ok: #1d7a4f; --ps-ok-bg: #e4f4ec; --ps-bad: #c0392b; --ps-bad-bg: #fbe9e7;
-  --ps-warn: #b45309; --ps-warn-bg: #fdf0dc; --ps-gold: #b7791f; --ps-blue: #2b6cb0;
+  --ps-warn: #9a4408; --ps-warn-bg: #fdf0dc; --ps-gold: #b7791f; --ps-blue: #2b6cb0;
 }
 html, body, .stApp, [data-testid="stSidebar"] button, input, textarea {
   font-family: "Segoe UI", system-ui, -apple-system, "Noto Sans Hebrew", "Arial Hebrew",
@@ -102,6 +102,10 @@ div[data-testid="stVerticalBlockBorderWrapper"][class*="st-emotion"] { border-ra
 .ps-pill.ok { background: var(--ps-ok-bg); color: var(--ps-ok); }
 .ps-pill.bad { background: var(--ps-bad-bg); color: var(--ps-bad); }
 .ps-pill.warn { background: var(--ps-warn-bg); color: var(--ps-warn); }
+.ps-pill.todo { background: transparent; color: var(--ps-muted);
+  box-shadow: inset 0 0 0 1px #b9c2be; }
+/* short messages: at the bottom, so they never cover the header */
+[data-testid="stToastContainer"] { top: auto !important; bottom: 24px !important; }
 .ps-name { font-weight: 700; font-size: .92rem; margin: 6px 0 2px; word-break: break-all; }
 .ps-meta { color: var(--ps-muted); font-size: .8rem; line-height: 1.5; margin: 2px 0 6px; }
 
@@ -121,7 +125,8 @@ div[data-testid="stVerticalBlockBorderWrapper"][class*="st-emotion"] { border-ra
   border: 1px solid var(--ps-line); }
 [data-testid="stImage"] img { border-radius: 10px; }
 hr { border-color: var(--ps-line) !important; margin: 1.4rem 0 !important; }
-[data-testid="stCaptionContainer"] { color: var(--ps-muted); }
+[data-testid="stCaptionContainer"], [data-testid="stCaptionContainer"] p {
+  color: var(--ps-muted); opacity: 1; }
 .ps-intro { background: var(--ps-brand-soft); border-radius: 14px; padding: 12px 16px;
   color: #1f3b33; font-size: .92rem; line-height: 1.6; margin-bottom: 14px; }
 .ps-steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
@@ -160,7 +165,7 @@ def kpi_html(tiles: list[tuple[str, object, str, str]], columns: int = 4) -> str
 
 
 def pill_html(text: str, tone: str) -> str:
-    """A small rounded status label; ``tone`` is ``ok``, ``bad`` or ``warn``."""
+    """A small rounded status label; ``tone`` is ``ok``, ``bad``, ``warn`` or ``todo``."""
     return f'<span class="ps-pill {tone}">{escape(text)}</span>'
 
 
