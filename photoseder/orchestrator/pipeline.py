@@ -932,7 +932,7 @@ class Pipeline:
         """Build the whole album in one step, replacing existing pages.
 
         Args:
-            max_photos_per_page: Upper bound per page (1-4).
+            max_photos_per_page: Upper bound per page (1-12).
             chapter_breaks: Start every event on a new page with a heading.
                 When ``False`` all keepers flow as one continuous sequence.
 
@@ -960,7 +960,7 @@ class Pipeline:
 
         Args:
             cluster_id: Event to lay out.
-            max_photos_per_page: Upper bound per page (1-4).
+            max_photos_per_page: Upper bound per page (1-12).
 
         Returns:
             The chapter's new pages.
@@ -1515,7 +1515,7 @@ class Pipeline:
         """Scan, curate, build the album and export it in one call.
 
         Args:
-            max_photos_per_page: Upper bound per page (1-4).
+            max_photos_per_page: Upper bound per page (1-12).
             chapter_breaks: Start every event on a new page.
             options: Export options.
             output_path: Destination HTML file.

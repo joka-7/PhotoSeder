@@ -33,64 +33,82 @@ class BrowserNotFoundError(RuntimeError):
     """No Edge or Chrome is installed."""
 
 
+def find_browsers() -> list[str]:
+    """Every Chromium-based browser found here, the preferred one first."""
+    found = [path for path in _BROWSER_PATHS if Path(path).exists()]
+    found += [path for path in map(shutil.which, _BROWSER_NAMES) if path]
+    return list(dict.fromkeys(found))
+
+
 def find_browser() -> str | None:
     """Return a Chromium-based browser, or ``None`` when there is none."""
-    for path in _BROWSER_PATHS:
-        if Path(path).exists():
-            return path
-    for name in _BROWSER_NAMES:
-        found = shutil.which(name)
-        if found:
-            return found
-    return None
+    return next(iter(find_browsers()), None)
 
 
 def html_to_pdf(document: Path, target: Path) -> Path:
     """Print a local HTML file to ``target`` as PDF, using its own page size.
 
+    When one browser fails, the next one on this computer is tried.
+
     Raises:
         BrowserNotFoundError: No suitable browser is installed.
-        OSError: The browser did not produce a PDF.
+        OSError: No browser produced a PDF; the message says why.
     """
-    browser = find_browser()
-    if browser is None:
+    browsers = find_browsers()
+    if not browsers:
         raise BrowserNotFoundError("No Edge or Chrome was found")
-    with tempfile.TemporaryDirectory(
-        prefix="photoseder-pdf-", ignore_cleanup_errors=True
-    ) as folder:
-        made = Path(folder) / "album.pdf"
-        command = [
-            browser,
-            "--headless=new",
-            "--disable-gpu",
-            "--disable-extensions",
-            "--disable-background-networking",
-            "--disable-sync",
-            "--no-first-run",
-            "--no-default-browser-check",
-            "--no-pdf-header-footer",
-            f"--user-data-dir={Path(folder) / 'profile'}",
-            f"--print-to-pdf={made}",
-        ]
-        if hasattr(os, "geteuid") and os.geteuid() == 0:
-            command.append("--no-sandbox")  # Chromium refuses to start as root without it
-        try:
-            subprocess.run(
-                [*command, document.resolve().as_uri()],
-                capture_output=True,
-                timeout=_PRINT_TIMEOUT_SECONDS,
-                check=False,
-            )
-        except subprocess.TimeoutExpired as exc:
-            raise OSError("The browser took too long to make the PDF") from exc
-        if not made.is_file() or not made.read_bytes().startswith(b"%PDF"):
-            raise OSError("The browser did not produce a PDF")
-        with made.open("ab") as stream:
-            stream.write(PDF_MARK)
-        temporary = target.with_name(f".{target.name}.tmp")
-        shutil.copyfile(made, temporary)
-        os.replace(temporary, target)
-    return target
+    problems: list[str] = []
+    for browser in browsers:
+        with tempfile.TemporaryDirectory(
+            prefix="photoseder-pdf-", ignore_cleanup_errors=True
+        ) as folder:
+            made = Path(folder) / "album.pdf"
+            problem = _print(browser, document, made, Path(folder) / "profile")
+            if problem:
+                problems.append(f"{Path(browser).stem}: {problem}")
+                continue
+            with made.open("ab") as stream:
+                stream.write(PDF_MARK)
+            temporary = target.with_name(f".{target.name}.tmp")
+            shutil.copyfile(made, temporary)
+            os.replace(temporary, target)
+            return target
+    raise OSError("The browser did not produce a PDF (" + "; ".join(problems) + ")")
+
+
+def _print(browser: str, document: Path, made: Path, profile: Path) -> str:
+    """Run one browser; return what went wrong, or an empty string."""
+    command = [
+        browser,
+        "--headless=new",
+        "--disable-gpu",
+        "--disable-extensions",
+        "--disable-background-networking",
+        "--disable-component-update",
+        "--disable-sync",
+        "--no-first-run",
+        "--no-default-browser-check",
+        "--no-pdf-header-footer",
+        f"--user-data-dir={profile}",
+        f"--print-to-pdf={made}",
+    ]
+    if hasattr(os, "geteuid") and os.geteuid() == 0:
+        command.append("--no-sandbox")  # Chromium refuses to start as root without it
+    try:
+        done = subprocess.run(
+            [*command, document.resolve().as_uri()],
+            capture_output=True,
+            timeout=_PRINT_TIMEOUT_SECONDS,
+            check=False,
+        )
+    except subprocess.TimeoutExpired:
+        return "took too long"
+    except OSError as exc:
+        return str(exc)
+    if made.is_file() and made.read_bytes()[:4] == b"%PDF":
+        return ""
+    output = done.stderr.decode("utf-8", errors="replace").strip()
+    return f"exit code {done.returncode} {output[-600:]}".strip()
 
 
 def is_own_pdf(path: Path) -> bool:

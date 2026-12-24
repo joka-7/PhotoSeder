@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import re
 import shutil
 from pathlib import Path
@@ -94,8 +95,30 @@ def test_pdf_has_one_sheet_per_page_in_the_right_size(album: Pipeline) -> None:
 
 
 def test_pdf_without_a_browser_says_so(album: Pipeline, monkeypatch) -> None:
-    monkeypatch.setattr(browser, "find_browser", lambda: None)
+    monkeypatch.setattr(browser, "find_browsers", list)
     with pytest.raises(browser.BrowserNotFoundError):
+        album.export_pdf()
+
+
+@pytest.mark.skipif(not hasattr(os, "geteuid"), reason="needs shell scripts")
+def test_pdf_tries_the_next_browser_and_says_why_it_failed(
+    album: Pipeline, monkeypatch, tmp_path: Path
+) -> None:
+    # Arrange: one browser that breaks, one that works.
+    broken, working = tmp_path / "broken", tmp_path / "working"
+    broken.write_text("#!/bin/sh\necho no display >&2\nexit 7\n")
+    working.write_text(
+        '#!/bin/sh\nfor a in "$@"; do case $a in --print-to-pdf=*) '
+        'printf %%PDF-1.4 > "${a#*=}";; esac; done\n'
+    )
+    broken.chmod(0o755)
+    working.chmod(0o755)
+
+    # Act / Assert
+    monkeypatch.setattr(browser, "find_browsers", lambda: [str(broken), str(working)])
+    assert album.export_pdf().read_bytes().startswith(b"%PDF")
+    monkeypatch.setattr(browser, "find_browsers", lambda: [str(broken)])
+    with pytest.raises(OSError, match="exit code 7 no display"):
         album.export_pdf()
 
 

@@ -23,7 +23,6 @@ EN: dict[str, str] = {
         "build an album. **Everything stays on this computer.**\n\n"
         "**To begin:** press **Choose a folder…** in the sidebar."
     ),
-    "folder": "Folder",
     "step1_t": "Scan & cull",
     "step1_d": "Blurry, badly lit and repeated photos are set aside. You can restore any of them.",
     "step2_t": "Folders & names",
@@ -59,8 +58,6 @@ EN: dict[str, str] = {
     "looking": "Looking for photos...",
     "analyzing": "Analyzing {done}/{total}: {name}",
     "scan_done": "Scan complete: {parts}.",
-    "scan_analyzed": "{n} analyzed",
-    "scan_cached": "{n} loaded from cache",
     "scan_moved": "{n} re-linked",
     "scan_removed": "{n} no longer on disk",
     "unreadable_flash": "{n} file(s) could not be read (see tab 1).",
@@ -118,15 +115,6 @@ EN: dict[str, str] = {
     "gap_help": (
         "A pause this long between two photos starts a new event. Events are used for the "
         "folders and for the album chapters."
-    ),
-    "rescored": (
-        "Settings applied: {n} photos re-scored from saved measurements (no image was "
-        "re-read). {out} now rejected, {back} back among the keepers. Your manual "
-        "decisions were kept."
-    ),
-    "scan_fast": (
-        "Quick re-check: no image had to be read again, so all {n} photos were "
-        "re-evaluated from saved measurements."
     ),
     "scan_reread": (
         "The saved measurements came from an older version or another face detector, "
@@ -506,7 +494,6 @@ EN: dict[str, str] = {
     "rename_more": "And {n} more.",
     "rename_btn": "Rename",
     "rename_done": "{n} files renamed.",
-    "rename_undone": "The names were restored.",
     "spreads": "Show two pages together",
     "spreads_help": "Like an open book: two pages side by side on the screen. Printing is not affected.",
     "lone_first": "First page alone",
@@ -590,22 +577,17 @@ EN: dict[str, str] = {
     "plan_per_page": "Photos per page",
     "plan_save": "Save the plan",
     "plan_saved": "The plan was saved: {pages}, about {per} photos on each.",
-    "plan_needed": "Photos needed",
-    "plan_kept": "Kept now",
-    "plan_pages_now": "Pages they would fill",
     "plan_none": "No plan yet. Choose the size above and save it.",
     "fit_short": "{n} photos short. Bring back the best of the rejected ones, or keep more by hand.",
     "fit_fit": "The number of kept photos fits your plan.",
     "fit_over": "{n} photos too many. Drop the weakest ones, or add pages to the plan.",
     "fit_add_btn": "Bring back the {n} best photos",
     "fit_remove_btn": "Drop the {n} weakest photos",
-    "fit_preview": "These photos would change:",
     "fit_done": "{n} photos were changed to match the plan.",
     "fit_undo": "Undo that change",
     "fit_undone": "Back to the automatic choice for {n} photos.",
     "fit_note": "A photo you kept by hand is pinned: it is never dropped automatically.",
     "goal_banner": "Plan: {kept} of {target} photos kept ({pages}, {per} per page).",
-    "progress_title": "Your progress",
     "prog_scan": "Scanned",
     "prog_name": "Named",
     "prog_plan": "Planned",
@@ -841,7 +823,6 @@ HE: dict[str, str] = {
         "**הכול נשאר על המחשב.**\n\n"
         "**בשביל להתחיל:** לוחצים בסרגל הצד על **בחירת תיקייה…**"
     ),
-    "folder": "תיקייה",
     "step1_t": "סריקה וניפוי",
     "step1_d": "תמונות מטושטשות, חשוכות וחוזרות מופרדות הצידה. אפשר להחזיר כל אחת מהן.",
     "step2_t": "תיקיות ושמות",
@@ -876,8 +857,6 @@ HE: dict[str, str] = {
     "looking": "מחפש תמונות...",
     "analyzing": "מנתח {done}/{total}: {name}",
     "scan_done": "הסריקה הסתיימה: {parts}.",
-    "scan_analyzed": "{n} נותחו",
-    "scan_cached": "{n} נטענו מהזיכרון",
     "scan_moved": "{n} חוברו מחדש",
     "scan_removed": "{n} כבר לא קיימות בתיקייה",
     "unreadable_flash": "{n} קבצים לא ניתנים לקריאה (ראו לשונית 1).",
@@ -929,14 +908,6 @@ HE: dict[str, str] = {
     "gap": "אירוע חדש אחרי הפסקה של (שעות)",
     "gap_help": (
         "הפסקה כזו בין שתי תמונות פותחת אירוע חדש. אירועים משמשים לתיקיות ולפרקים באלבום."
-    ),
-    "rescored": (
-        "ההגדרות הוחלו: {n} תמונות חושבו מחדש מתוך מדידות שנשמרו (בלי לקרוא שוב אף תמונה). "
-        "{out} נפסלו עכשיו, {back} חזרו לנבחרות. ההחלטות הידניות שלכם נשמרו."
-    ),
-    "scan_fast": (
-        "בדיקה מהירה: לא היה צורך לקרוא תמונות מחדש, אז כל {n} התמונות נבדקו שוב "
-        "מתוך מדידות שמורות."
     ),
     "scan_reread": "המדידות השמורות הגיעו מגרסה ישנה או ממזהה פנים אחר, ולכן כל התמונות נקראו מחדש.",
     "detector_YuNet": "זיהוי פנים: YuNet (מדויק).",
@@ -1300,7 +1271,6 @@ HE: dict[str, str] = {
     "rename_more": "ועוד {n}.",
     "rename_btn": "לשנות שמות",
     "rename_done": "שונו שמות של {n} קבצים.",
-    "rename_undone": "השמות הוחזרו.",
     "spreads": "להציג שני עמודים יחד",
     "spreads_help": "כמו ספר פתוח: שני עמודים זה ליד זה במסך. ההדפסה לא משתנה.",
     "lone_first": "העמוד הראשון לבד",
@@ -1384,22 +1354,17 @@ HE: dict[str, str] = {
     "plan_per_page": "תמונות בעמוד",
     "plan_save": "שמירת התכנון",
     "plan_saved": "התכנון נשמר: {pages}, בערך {per} תמונות בכל אחד.",
-    "plan_needed": "תמונות שצריך",
-    "plan_kept": "נשארו עכשיו",
-    "plan_pages_now": "עמודים שהן ימלאו",
     "plan_none": "עוד אין תכנון. בחרו למעלה את הגודל ושמרו.",
     "fit_short": "חסרות {n} תמונות. אפשר להחזיר את הטובות מבין הדחויות, או לבחור עוד ידנית.",
     "fit_fit": "מספר התמונות שנשארו מתאים לתכנון.",
     "fit_over": "יש {n} תמונות יותר מדי. אפשר להוריד את החלשות, או להוסיף עמודים לתכנון.",
     "fit_add_btn": "החזרת {n} התמונות הטובות ביותר",
     "fit_remove_btn": "הורדת {n} התמונות החלשות ביותר",
-    "fit_preview": "התמונות האלה ישתנו:",
     "fit_done": "{n} תמונות שונו כדי להתאים לתכנון.",
     "fit_undo": "ביטול השינוי",
     "fit_undone": "{n} תמונות חזרו לבחירה האוטומטית.",
     "fit_note": "תמונה ששמרתם ידנית נעולה: היא לא תיפול אוטומטית.",
     "goal_banner": "תכנון: נשארו {kept} מתוך {target} תמונות ({pages}, {per} בעמוד).",
-    "progress_title": "ההתקדמות שלכם",
     "prog_scan": "נסרק",
     "prog_name": "יש שם",
     "prog_plan": "יש תכנון",

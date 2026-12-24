@@ -33,7 +33,7 @@ class AlbumGoal:
 
     Attributes:
         pages: Number of content pages (cover and closing page not counted).
-        photos_per_page: Typical number of photos on a page (1-4).
+        photos_per_page: Typical number of photos on a page (1-12).
     """
 
     pages: int
