@@ -30,6 +30,9 @@ build = ["pyinstaller>=6.10,<7"]
 [tool.setuptools.packages.find]
 include = ["photoseder*"]
 
+[tool.setuptools.package-data]
+"photoseder.ui" = ["logo.png"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 

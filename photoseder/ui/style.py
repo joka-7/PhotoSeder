@@ -8,7 +8,12 @@ operating system's own, which already has Hebrew.
 
 from __future__ import annotations
 
+import base64
+from functools import lru_cache
 from html import escape
+from pathlib import Path
+
+LOGO_PATH = Path(__file__).with_name("logo.png")
 
 BASE_CSS = """
 <style>
@@ -45,8 +50,8 @@ h5 { font-size: .8rem !important; font-weight: 700 !important; letter-spacing: .
   padding: 18px 22px; margin-bottom: 18px; border-radius: 18px; color: #fff;
   background: linear-gradient(120deg, var(--ps-brand-dark), var(--ps-brand) 60%, #4b9a84);
   box-shadow: 0 6px 18px rgba(36, 87, 73, .25); }
-.ps-logo { font-size: 34px; line-height: 1; background: rgba(255,255,255,.16);
-  border-radius: 14px; padding: 10px 12px; }
+.ps-logo { background: #fff; border-radius: 14px; padding: 6px; line-height: 0; }
+.ps-logo img { width: 60px; height: 60px; }
 .ps-title { font-size: 1.9rem; font-weight: 800; line-height: 1.1; letter-spacing: -.02em; }
 .ps-sub { opacity: .88; font-size: .95rem; margin-top: 2px; }
 .ps-chip { margin-inline-start: auto; background: rgba(255,255,255,.16); border-radius: 999px;
@@ -142,12 +147,18 @@ hr { border-color: var(--ps-line) !important; margin: 1.4rem 0 !important; }
 """
 
 
+@lru_cache(maxsize=1)
+def _logo_data() -> str:
+    """The logo as a data URI, so the page needs no extra request."""
+    return "data:image/png;base64," + base64.b64encode(LOGO_PATH.read_bytes()).decode("ascii")
+
+
 def hero_html(subtitle: str, folder: str | None = None) -> str:
     """The green header with the app name, a subtitle and the open folder."""
     path = escape(folder or "")
     chip = f'<div class="ps-chip" title="{path}">📁 {path}</div>' if folder else ""
     return (
-        '<div class="ps-hero"><div class="ps-logo">📷</div>'
+        f'<div class="ps-hero"><div class="ps-logo"><img src="{_logo_data()}" alt=""></div>'
         '<div><div class="ps-title">PhotoSeder</div>'
         f'<div class="ps-sub">{escape(subtitle)}</div></div>{chip}</div>'
     )

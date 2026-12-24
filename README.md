@@ -1,5 +1,7 @@
 # PhotoSeder
 
+<img src="photoseder/ui/logo.png" width="96" alt="PhotoSeder logo">
+
 A **100% local-first** photo curation, folder organizer, EXIF tagger and photo album engine with a
 Streamlit UI. Every analysis step runs on your machine with OpenCV, Pillow and piexif. No image,
 path or piece of metadata is sent anywhere; Streamlit telemetry is disabled in

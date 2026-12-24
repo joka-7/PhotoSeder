@@ -16,6 +16,7 @@ datas = [
     # The Streamlit script is run by path, so it ships as a file.
     (str(ROOT / "photoseder" / "ui" / "app.py"), "ui_script"),
     (str(ROOT / ".streamlit" / "config.toml"), ".streamlit"),
+    (str(ROOT / "photoseder" / "ui" / "logo.png"), "photoseder/ui"),
 ]
 binaries = []
 
