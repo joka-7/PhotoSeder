@@ -134,15 +134,55 @@ hr { border-color: var(--ps-line) !important; margin: 1.4rem 0 !important; }
   color: var(--ps-muted); opacity: 1; }
 .ps-intro { background: var(--ps-brand-soft); border-radius: 14px; padding: 12px 16px;
   color: #1f3b33; font-size: .92rem; line-height: 1.6; margin-bottom: 14px; }
-.ps-steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-  gap: 14px; margin: 18px 0; }
-.ps-step { background: var(--ps-card); border: 1px solid var(--ps-line); border-radius: 16px;
-  padding: 16px 18px; box-shadow: 0 1px 3px rgba(16, 24, 40, .05); }
-.ps-step b { display: block; margin-bottom: 4px; color: var(--ps-brand-dark); }
-.ps-step span { color: var(--ps-muted); font-size: .9rem; line-height: 1.5; }
-.ps-num { display: inline-flex; width: 28px; height: 28px; border-radius: 50%;
-  align-items: center; justify-content: center; background: var(--ps-brand); color: #fff;
-  font-weight: 800; margin-bottom: 8px; }
+/* the strip of steps: buttons that look like the status pills */
+.st-key-ps_strip { background: var(--ps-brand-soft); border-radius: 14px; padding: 10px 14px;
+  gap: 8px; }
+.st-key-ps_strip .stButton > button { min-height: 0; padding: 3px 12px; border-radius: 999px;
+  font-size: .8rem; font-weight: 700; background: transparent; color: var(--ps-muted);
+  border: 1px solid #b9c2be; }
+.st-key-ps_strip .stButton > button p { font-size: .8rem; font-weight: 700; }
+.st-key-ps_strip [class*="st-key-ps_done_"] button { background: var(--ps-ok-bg);
+  color: var(--ps-ok); border-color: transparent; }
+.st-key-ps_strip [class*="st-key-ps_now_"] button { background: #fff; color: #8a4b00;
+  border-color: #f0a020; box-shadow: 0 0 0 2px rgba(240, 160, 32, .25); }
+.st-key-ps_strip .stButton > button:hover { border-color: var(--ps-brand); }
+.st-key-ps_next { gap: 12px; margin-bottom: 6px; }
+.st-key-ps_next .stButton > button { min-height: 0; padding: 3px 14px; }
+
+/* the guide: cards in the colours of the logo */
+[class*="st-key-ps_card_"] { background: var(--ps-card); border-radius: 18px !important;
+  border: 1px solid #d5e1ec !important; height: 100%; transition: transform .15s, box-shadow .15s; }
+[class*="st-key-ps_card_"]:hover { transform: translateY(-3px);
+  box-shadow: 0 10px 24px rgba(20, 33, 61, .12); }
+[class*="st-key-ps_card_now_"] { border: 2px solid #f0a020 !important;
+  box-shadow: 0 6px 18px rgba(240, 160, 32, .22); }
+.ps-g-art { position: relative; border-radius: 12px; padding: 10px; text-align: center;
+  background: linear-gradient(135deg, #e6f0f8, #f4f9fd); }
+.ps-g-art img { height: 104px; max-width: 100%; }
+[class*="st-key-ps_card_now_"] .ps-g-art { background: linear-gradient(135deg, #fdf0d8, #fffaf0); }
+[class*="st-key-ps_card_done_"] .ps-g-art { background: linear-gradient(135deg, #e1f3ea, #f4fbf7); }
+.ps-g-badge { position: absolute; top: 8px; inset-inline-start: 8px; border-radius: 999px;
+  padding: 2px 10px; font-size: .74rem; font-weight: 700; background: var(--ps-ok); color: #fff; }
+[class*="st-key-ps_card_now_"] .ps-g-badge { background: #f0a020; color: #14213d; }
+.ps-g-title { display: flex; align-items: center; gap: 8px; margin: 12px 0 4px;
+  font-weight: 800; font-size: 1.05rem; color: #14213d; }
+.ps-g-num { display: inline-flex; flex: none; width: 26px; height: 26px; border-radius: 50%;
+  align-items: center; justify-content: center; background: #1f6fb5; color: #fff;
+  font-size: .85rem; }
+.ps-g-text { color: var(--ps-muted); font-size: .9rem; line-height: 1.55; min-height: 4.7em; }
+.ps-g-fact.none { visibility: hidden; }
+.ps-g-fact { margin: 8px 0 12px; padding: 6px 10px; border-radius: 10px; background: #e6f0f8;
+  color: #174a7a; font-size: .85rem; font-weight: 700; }
+.ps-tour { text-align: center; }
+.ps-tour img { height: 170px; max-width: 100%; }
+.ps-tour h3 { text-align: center !important; color: #14213d; padding: 8px 0 4px; }
+.ps-tour p { text-align: center !important; font-size: 1rem; line-height: 1.6; min-height: 5em; }
+.ps-dots { display: flex; justify-content: center; gap: 7px; margin: 4px 0 14px; }
+.ps-dots i { width: 9px; height: 9px; border-radius: 50%; background: #cbd8e4; }
+.ps-dots i.on { width: 24px; border-radius: 6px; background: #1f6fb5; }
+@media (prefers-reduced-motion: reduce) {
+  [class*="st-key-ps_card_"] { transition: none; }
+  [class*="st-key-ps_card_"]:hover { transform: none; } }
 </style>
 """
 
@@ -178,13 +218,3 @@ def kpi_html(tiles: list[tuple[str, object, str, str]], columns: int = 4) -> str
 def pill_html(text: str, tone: str) -> str:
     """A small rounded status label; ``tone`` is ``ok``, ``bad``, ``warn`` or ``todo``."""
     return f'<span class="ps-pill {tone}">{escape(text)}</span>'
-
-
-def steps_html(steps: list[tuple[str, str]]) -> str:
-    """Numbered step cards for the welcome page: ``(title, text)`` each."""
-    cards = "".join(
-        f'<div class="ps-step"><div class="ps-num">{number}</div>'
-        f"<b>{escape(title)}</b><span>{escape(text)}</span></div>"
-        for number, (title, text) in enumerate(steps, start=1)
-    )
-    return f'<div class="ps-steps">{cards}</div>'

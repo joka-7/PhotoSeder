@@ -91,6 +91,9 @@ score never gets a full album page.
 optional 3 mm bleed. Sizes: A4 landscape or portrait, and 20, 21 or 30 cm square. Without such a
 browser, export the single HTML file and print it to PDF yourself.
 
+**Guide.** The *Guide* tab shows the six steps to an album with your own numbers and a button to each
+place, and answers questions you can search. A short tour opens the first time the program starts.
+
 **Dates.** Taken from EXIF, else from Google Takeout's `.json` file next to the photo, else from a
 date in the file name (WhatsApp, phone cameras, screenshots), else from the file time.
 

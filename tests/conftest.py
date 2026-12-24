@@ -44,6 +44,14 @@ def save_jpeg(
     return path
 
 
+@pytest.fixture(autouse=True)
+def own_data_folder(tmp_path_factory: pytest.TempPathFactory, monkeypatch) -> Path:
+    """Keep what the program remembers per computer out of the real home folder."""
+    folder = tmp_path_factory.mktemp("data")
+    monkeypatch.setenv("LOCALAPPDATA", str(folder))
+    return folder
+
+
 @pytest.fixture
 def make_photo(tmp_path: Path) -> PhotoFactory:
     """Factory writing a synthetic JPEG into the temporary project folder."""

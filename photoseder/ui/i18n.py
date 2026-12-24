@@ -23,14 +23,6 @@ EN: dict[str, str] = {
         "build an album. **Everything stays on this computer.**\n\n"
         "**To begin:** press **Choose a folder…** in the sidebar."
     ),
-    "step1_t": "Scan & cull",
-    "step1_d": "Blurry, badly lit and repeated photos are set aside. You can restore any of them.",
-    "step2_t": "Folders & names",
-    "step2_d": "Sort into folders by day, event or type, and rename files by date and time.",
-    "step3_t": "Album",
-    "step3_d": "Optional: lay out the kept photos as album pages.",
-    "step4_t": "Edit & export",
-    "step4_d": "Adjust the pages and export a file that is ready to print.",
     "no_photos": "No photos were found in this folder.",
     # ------------------------------------------------------------- sidebar
     "photo_folder": "Photo folder",
@@ -693,42 +685,62 @@ EN: dict[str, str] = {
     "size_a4_portrait": "A4 portrait (210 x 297 mm)",
     "size_square_20": "Square (200 x 200 mm)",
     "size_square_30": "Square (300 x 300 mm)",
-    "guide_title": "Guide",
+    "take_me": "Take me there",
+    "guide_steps_title": "From a full folder to an album",
+    "guide_saved": "You can stop at any point. Everything is saved, and opening the folder again continues from there.",
+    "guide_questions": "Questions",
+    "guide_search": "Search the guide",
+    "guide_search_hint": "Search: blurry, date, undo…",
+    "guide_none": "Nothing found. Try another word.",
+    "state_done": "Done",
+    "state_now": "You are here",
+    "guide_open_t": "Open a folder",
+    "guide_open_d": "Choose the folder in the sidebar. The first scan of thousands of photos takes a few minutes.",
+    "guide_cull_t": "Sort good from bad",
+    "guide_cull_d": "Blurry and repeated photos are set aside. Too many or too few left? Change how strict to be.",
+    "guide_plan_t": "Decide the album size",
+    "guide_plan_d": "Give it a name, then choose pages and photos per page. 60 pages × 5 photos = 300.",
+    "guide_fit_t": "Reach that number",
+    "guide_fit_d": "One click picks the best photos, by days or by quality. Photos you kept yourself always stay.",
+    "guide_build_t": "Build the pages",
+    "guide_build_d": "One click lays out all the photos, with exactly the number of pages you planned.",
+    "guide_export_t": "Edit and export",
+    "guide_export_d": "Drag photos, write captions, choose a cover, and save a PDF that is ready to print.",
+    "fact_open": "{n} photos scanned",
+    "fact_cull": "{kept} kept, {out} set aside",
+    "fact_plan": "{pages}, {per} photos on each",
+    "fact_fit": "{kept} kept, the album needs {target}",
+    "fact_build": "The album has {pages}",
+    "tour_btn": "Short tour",
+    "tour_title": "Welcome to PhotoSeder",
+    "tour_back": "Back",
+    "tour_next": "Next",
+    "tour_skip": "Skip",
+    "tour_done": "Let's start",
+    "tour_open_t": "Start with a folder",
+    "tour_open_d": "Press “Choose folder…” in the sidebar. Everything happens on your computer, and your photos are not sent anywhere.",
+    "tour_strip_t": "You always know what is next",
+    "tour_strip_d": "The strip at the top marks what is done and what comes next. Press a step to go straight to it.",
+    "tour_cull_t": "The last word is yours",
+    "tour_cull_d": "PhotoSeder suggests what to keep. You can bring back or reject any photo, and undo every choice.",
+    "tour_fit_t": "From thousands to hundreds",
+    "tour_fit_d": "Choose how big the album is, and the best photos are picked to fill it.",
+    "tour_export_t": "An album ready to print",
+    "tour_export_d": "Edit the pages and save a PDF. Need help later? Open the Guide tab at any time.",
     "guide": """
-### The idea
-
-You point PhotoSeder at a folder. It looks at every photo, **rejects** the bad and repeated ones,
-helps you choose as many photos as your album needs, and builds the album.
-Everything stays on your computer. The strip at the top always shows what is done and what comes next.
-
-### From thousands of photos to an album, step by step
-
-1. **Open the folder** with *Choose folder…* in the sidebar and start the scan. The first scan of
-   thousands of photos takes a while; the next ones only read what changed.
-2. **Tab 1:** if too many or too few photos were kept, change *How strict to be* in the sidebar.
-3. **Tab 3, part A:** name the album and choose pages and photos per page. For example,
-   60 pages × 5 photos = 300 photos.
-4. **Tab 3, part B:** let PhotoSeder reach that number. *By days* shares it between the days, so no day
-   is lost; *by photo quality* takes the best photos of the whole folder.
-5. **Tab 1, One by one:** go over the photos that were kept and swap what you don't like. Photos
-   you keep yourself are never dropped automatically. If the number changed, repeat part B.
-6. **Tab 3:** build the album. **Tab 4:** edit the pages and export a PDF.
-
-You can stop at any point: everything is saved, and opening the folder again continues from there.
-
 ### Would you rather work one day at a time?
 
 In tab 2, *sort into day folders* splits the photos by day. Then use **Work folder by folder** in the
 sidebar: open one day, scan and cull it, and press *Next*.
 
-### Planning an album
+### How do I plan an album?
 
 Start at the top of tab 3 (**Album**): name the album, choose how many pages it has and how many photos
 go on each page. PhotoSeder shows how many photos you need and how many you have kept, and can bring
 back the best rejected photos or drop the weakest ones. Press **Pin** on a photo you must keep.
 When the album is built, *Sort into folders by album page* gives every page its own folder.
 
-### The four steps
+### What does each tab do?
 
 **1 · Scan & cull.** The scan measures each photo. Then you see numbers and a gallery.
 **One by one** shows a large photo at a time: 1 keeps, 2 rejects, 3 undoes, the arrows move. Use the
@@ -742,7 +754,7 @@ filters to look at rejected photos and restore the ones that were rejected by mi
 **4 · Edit & export.** Drag photos into order, click a photo where the crop must stay, write captions,
 choose a cover photo, and export a PDF.
 
-### What each photo is measured on
+### How are photos scored?
 
 - **Sharpness** — how crisp the picture is. Low means blurry.
 - **Exposure** — whether it is far too dark or too bright, and how much contrast it has.
@@ -759,7 +771,7 @@ closed, too small to print).
 Eye detection is approximate: glasses, side views and small faces can trigger it by mistake, so you can
 change how it behaves in the settings (the *Eyes* section).
 
-### Rejected photos, and repeats
+### Why was a photo rejected?
 
 - **Rejected: blurry / exposure** — too blurry, too dark or too bright, or the overall score is low.
 - **Rejected: repeats** — photos that look almost the same (a burst, or the same shot taken several times). PhotoSeder
@@ -812,7 +824,7 @@ Google Takeout saves next to the photo, then at a date in the file name, and onl
 - **Move / Copy / Hard link** — move takes the file, copy duplicates it, a hard link is a second
   name for the same file (no extra space, same disk only).
 
-### Files PhotoSeder creates in your folder
+### Which files does PhotoSeder create?
 
 - `.photoseder_state.json` — your decisions and the cached results.
 - `.photoseder_journal.json` — the undo list (only while there is something to undo).
@@ -839,14 +851,6 @@ HE: dict[str, str] = {
         "**הכול נשאר על המחשב.**\n\n"
         "**בשביל להתחיל:** לוחצים בסרגל הצד על **בחירת תיקייה…**"
     ),
-    "step1_t": "סריקה וניפוי",
-    "step1_d": "תמונות מטושטשות, חשוכות וחוזרות מופרדות הצידה. אפשר להחזיר כל אחת מהן.",
-    "step2_t": "תיקיות ושמות",
-    "step2_d": "מיון לתיקיות לפי יום, אירוע או סוג, ושינוי שמות לפי תאריך ושעה.",
-    "step3_t": "אלבום",
-    "step3_d": "לא חובה: סידור התמונות שנבחרו בעמודי אלבום.",
-    "step4_t": "עריכה וייצוא",
-    "step4_d": "מתקנים את העמודים ומייצאים קובץ מוכן להדפסה.",
     "no_photos": "לא נמצאו תמונות בתיקייה הזאת.",
     # ------------------------------------------------------------- sidebar
     "photo_folder": "תיקיית תמונות",
@@ -1486,42 +1490,62 @@ HE: dict[str, str] = {
     "size_a4_portrait": "A4 לאורך (210 x 297 מ״מ)",
     "size_square_20": "מרובע (200 x 200 מ״מ)",
     "size_square_30": "מרובע (300 x 300 מ״מ)",
-    "guide_title": "הסבר",
+    "take_me": "קח אותי לשם",
+    "guide_steps_title": "מתיקייה מלאה לאלבום",
+    "guide_saved": "אפשר לעצור בכל שלב. הכול נשמר, ופתיחה חוזרת של התיקייה ממשיכה מאותו מקום.",
+    "guide_questions": "שאלות",
+    "guide_search": "חיפוש בהסבר",
+    "guide_search_hint": "חיפוש: מטושטשת, תאריך, ביטול…",
+    "guide_none": "לא נמצא כלום. נסו מילה אחרת.",
+    "state_done": "בוצע",
+    "state_now": "אתם כאן",
+    "guide_open_t": "פותחים תיקייה",
+    "guide_open_d": "בוחרים את התיקייה בסרגל הצד. הסריקה הראשונה של אלפי תמונות לוקחת כמה דקות.",
+    "guide_cull_t": "מפרידים טובות מגרועות",
+    "guide_cull_d": "תמונות מטושטשות וחוזרות עוברות הצידה. נשארו יותר מדי או פחות מדי? משנים כמה להחמיר.",
+    "guide_plan_t": "קובעים את גודל האלבום",
+    "guide_plan_d": "נותנים שם, ובוחרים כמה עמודים וכמה תמונות בעמוד. 60 עמודים × 5 תמונות = 300.",
+    "guide_fit_t": "מגיעים למספר הזה",
+    "guide_fit_d": "לחיצה אחת בוחרת את הטובות ביותר, לפי ימים או לפי איכות. מה ששמרתם בעצמכם תמיד נשאר.",
+    "guide_build_t": "בונים את העמודים",
+    "guide_build_d": "לחיצה אחת מסדרת את כל התמונות, בדיוק במספר העמודים שתכננתם.",
+    "guide_export_t": "עורכים ומייצאים",
+    "guide_export_d": "גוררים תמונות, כותבים כיתובים, בוחרים שער ושומרים PDF מוכן להדפסה.",
+    "fact_open": "נסרקו {n} תמונות",
+    "fact_cull": "נשארו {kept}, הופרדו {out}",
+    "fact_plan": "{pages}, {per} תמונות בכל אחד",
+    "fact_fit": "נשארו {kept}, האלבום צריך {target}",
+    "fact_build": "באלבום יש {pages}",
+    "tour_btn": "סיור קצר",
+    "tour_title": "ברוכים הבאים ל־PhotoSeder",
+    "tour_back": "הקודם",
+    "tour_next": "הבא",
+    "tour_skip": "דילוג",
+    "tour_done": "מתחילים",
+    "tour_open_t": "מתחילים מתיקייה",
+    "tour_open_d": "לוחצים בסרגל הצד על ״בחירת תיקייה…״. הכול קורה על המחשב שלכם, והתמונות לא נשלחות לשום מקום.",
+    "tour_strip_t": "תמיד יודעים מה הלאה",
+    "tour_strip_d": "הפס שלמעלה מסמן מה כבר נעשה ומה הצעד הבא. לחיצה על שלב מעבירה ישר אליו.",
+    "tour_cull_t": "המילה האחרונה שלכם",
+    "tour_cull_d": "PhotoSeder מציע מה להשאיר. אפשר להחזיר או לפסול כל תמונה, ולבטל כל בחירה.",
+    "tour_fit_t": "מאלפים למאות",
+    "tour_fit_d": "בוחרים כמה גדול האלבום, והתמונות הטובות ביותר נבחרות כדי למלא אותו.",
+    "tour_export_t": "אלבום מוכן להדפסה",
+    "tour_export_d": "עורכים את העמודים ושומרים PDF. צריכים עזרה בהמשך? לשונית ההסבר תמיד פתוחה.",
     "guide": """
-### הרעיון
-
-מצביעים על תיקייה, ו־PhotoSeder עובר על כל תמונה, **פוסל** את הגרועות והחוזרות,
-עוזר לבחור כמה תמונות שהאלבום צריך, ובונה את האלבום.
-הכול נשאר על המחשב שלכם. הפס שלמעלה מראה תמיד מה כבר נעשה ומה הצעד הבא.
-
-### מאלפי תמונות לאלבום, צעד אחרי צעד
-
-1. **פותחים את התיקייה** עם *בחירת תיקייה…* בסרגל הצד, ומתחילים סריקה. הסריקה הראשונה של אלפי
-   תמונות לוקחת זמן; בפעמים הבאות נקראות רק תמונות שהשתנו.
-2. **לשונית 1:** אם נשארו יותר מדי או פחות מדי תמונות, משנים את *כמה להחמיר* בסרגל הצד.
-3. **לשונית 3, חלק א:** נותנים שם לאלבום, ובוחרים כמה עמודים וכמה תמונות בעמוד. לדוגמה,
-   60 עמודים × 5 תמונות = 300 תמונות.
-4. **לשונית 3, חלק ב:** נותנים ל־PhotoSeder להגיע למספר הזה. *לפי ימים* מחלק אותו בין הימים, כך שאף
-   יום לא נעלם; *לפי איכות התמונות* לוקח את הטובות ביותר מכל התיקייה.
-5. **לשונית 1, אחת אחת:** עוברים על התמונות שנשארו ומחליפים מה שלא אהבתם. תמונה ששמרתם בעצמכם
-   אף פעם לא נופלת אוטומטית. אם המספר השתנה, חוזרים על חלק ב.
-6. **לשונית 3:** בונים את האלבום. **לשונית 4:** עורכים את העמודים ומייצאים PDF.
-
-אפשר לעצור בכל שלב: הכול נשמר, ופתיחה חוזרת של התיקייה ממשיכה מאותו מקום.
-
 ### מעדיפים לעבוד יום אחרי יום?
 
 בלשונית 2, *מיון לתיקיות לפי ימים* מחלק את התמונות לפי יום. אחר כך משתמשים ב**עבודה תיקייה אחרי תיקייה**
 בסרגל הצד: פותחים יום אחד, סורקים וממיינים אותו, ולוחצים על *הבאה*.
 
-### תכנון אלבום
+### איך מתכננים אלבום?
 
 מתחילים בראש לשונית 3 (**אלבום**): נותנים שם, ובוחרים כמה עמודים יהיו וכמה תמונות בכל עמוד.
 PhotoSeder מראה כמה תמונות צריך וכמה נשארו, ויכול להחזיר את הטובות מבין הדחויות או להוריד את
 החלשות. תמונה שחייבת להישאר אפשר לנעול בלחיצה על **נעילה**. אחרי שהאלבום נבנה, המיון
 *לתיקיות לפי עמוד באלבום* נותן לכל עמוד תיקייה משלו.
 
-### ארבעת השלבים
+### מה עושים בכל לשונית?
 
 **1 · סריקה וניפוי.** הסריקה מודדת כל תמונה. אחר כך רואים מספרים וגלריה.
 **אחת אחת** מציג תמונה גדולה בכל פעם: 1 משאיר, 2 פוסל, 3 מבטל, והחצים מדפדפים. בעזרת
@@ -1535,7 +1559,7 @@ PhotoSeder מראה כמה תמונות צריך וכמה נשארו, ויכול
 **4 · עריכה וייצוא.** גוררים תמונות לסדר הרצוי, לוחצים על תמונה במקום שהחיתוך חייב לשמור,
 כותבים כיתובים, בוחרים תמונת שער ומייצאים PDF.
 
-### במה נמדדת כל תמונה
+### איך התמונות מקבלות ציון?
 
 - **חדות** — כמה התמונה חדה. נמוך = מטושטשת.
 - **חשיפה** — אם היא כהה מדי או בהירה מדי, וכמה ניגודיות יש בה.
@@ -1550,7 +1574,7 @@ PhotoSeder מראה כמה תמונות צריך וכמה נשארו, ויכול
 כהה מדי, בהירה מדי, שטוחה, חוזרת) ו**בכתום** אזהרות (אולי עיניים עצומות, קטנה מדי להדפסה). זיהוי העיניים בקירוב: משקפיים, צד הפנים ופנים קטנים
 עלולים להפעיל אותו בטעות, ולכן אפשר לשנות את ההתנהגות שלו בהגדרות (החלק *עיניים*).
 
-### תמונות שנפסלו, וכפילויות
+### למה תמונה נפסלה?
 
 - **נפסלו: טשטוש / חשיפה** — מטושטשות מדי, כהות או בהירות מדי, או עם ציון כללי נמוך.
 - **נפסלו: חוזרות** — תמונות שנראות כמעט אותו דבר (צילום רצף, או אותו צילום כמה פעמים).
@@ -1602,7 +1626,7 @@ PhotoSeder מראה כמה תמונות צריך וכמה נשארו, ויכול
 - **העברה / העתקה / קישור קשיח** — העברה לוקחת את הקובץ, העתקה משכפלת אותו, קישור קשיח הוא
   שם שני לאותו קובץ (בלי מקום נוסף, רק באותו דיסק).
 
-### קבצים ש־PhotoSeder יוצר בתיקייה
+### אילו קבצים PhotoSeder יוצר בתיקייה?
 
 - `.photoseder_state.json` — ההחלטות שלכם והתוצאות שנשמרו.
 - `.photoseder_journal.json` — רשימת הביטול (רק כשיש מה לבטל).
