@@ -317,6 +317,8 @@ class PhotoItem:
         scene_locked: The user overrode the scene type.
         rating_locked: The user overrode the star rating.
         selection_locked: The user overrode keep/reject.
+        fitted: The choice was made to reach the album size, not for this photo in
+            particular, so another change of size may turn it around.
         focal_x: Horizontal position of the faces, ``0..100`` (``50`` when none).
         focal_y: Vertical position of the faces, ``0..100`` (``50`` when none).
         focal_locked: The user chose the part of the photo to keep when cropping.
@@ -346,11 +348,17 @@ class PhotoItem:
     scene_locked: bool = False
     rating_locked: bool = False
     selection_locked: bool = False
+    fitted: bool = False
     focal_x: float = 50.0
     focal_y: float = 50.0
     focal_locked: bool = False
     caption: str = ""
     decided_at: float = 0.0
+
+    @property
+    def is_pinned(self) -> bool:
+        """Whether the user decided about this very photo; fitting leaves it alone."""
+        return self.selection_locked and not self.fitted
 
     @property
     def fingerprint(self) -> Fingerprint:
@@ -435,6 +443,7 @@ class PhotoItem:
             "scene_locked": self.scene_locked,
             "rating_locked": self.rating_locked,
             "selection_locked": self.selection_locked,
+            "fitted": self.fitted,
             "focal_x": self.focal_x,
             "focal_y": self.focal_y,
             "focal_locked": self.focal_locked,
@@ -471,6 +480,7 @@ class PhotoItem:
             scene_locked=bool(data.get("scene_locked", False)),
             rating_locked=bool(data.get("rating_locked", False)),
             selection_locked=bool(data.get("selection_locked", False)),
+            fitted=bool(data.get("fitted", False)),
             focal_x=float(data.get("focal_x", fallback_x)),
             focal_y=float(data.get("focal_y", fallback_y)),
             focal_locked=bool(data.get("focal_locked", False)),

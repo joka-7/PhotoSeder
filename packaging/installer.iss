@@ -21,6 +21,7 @@ SolidCompression=yes
 WizardStyle=modern
 ArchitecturesAllowed=x64
 ArchitecturesInstallIn64BitMode=x64
+SetupIconFile=photoseder.ico
 UninstallDisplayIcon={app}\PhotoSeder.exe
 UninstallDisplayName=PhotoSeder
 CloseApplications=yes

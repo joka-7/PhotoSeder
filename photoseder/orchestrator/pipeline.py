@@ -69,6 +69,7 @@ from photoseder.services.album_planner import (
     AlbumFit,
     AlbumGoal,
     assess,
+    share_pages,
     spread_quota,
     suggest_additions,
     suggest_removals,
@@ -101,6 +102,7 @@ DEFAULT_ALBUM_FILENAME = "PhotoSeder_Album.html"
 DEFAULT_PORTABLE_FOLDER = "PhotoSeder_Album_Portable"
 PAGE_FOLDERS_DIR = "Album_Pages"
 MANUAL_REJECTION_REASON = "Rejected manually"
+FIT_REJECTION_REASON = "Dropped to reach the album size"
 MAX_UNDO_STEPS = 50
 
 #: What :meth:`Pipeline.undo_edit` restores for one photo.
@@ -113,6 +115,7 @@ _DECISION_FIELDS = (
     "scene_locked",
     "rating_locked",
     "selection_locked",
+    "fitted",
     "focal_x",
     "focal_y",
     "focal_locked",
@@ -551,6 +554,7 @@ class Pipeline:
             photo.star_rating, photo.rating_locked = previous.star_rating, True
         if previous.selection_locked:
             photo.selection_locked = True
+            photo.fitted = previous.fitted
             photo.is_selected = previous.is_selected
             photo.rejection_category = previous.rejection_category
             photo.rejection_reason = previous.rejection_reason
@@ -644,7 +648,14 @@ class Pipeline:
     @_edit()
     def set_selected(self, photo_id: str, selected: bool) -> None:
         """Restore a photo to the keepers or reject it manually."""
+        self._choose(photo_id, selected, fitted=False)
+        self._sync_album()
+        self.save()
+
+    def _choose(self, photo_id: str, selected: bool, *, fitted: bool) -> None:
+        """Fix keep/reject, for this very photo or (``fitted``) to reach the album size."""
         photo = self._state.photos[photo_id]
+        photo.fitted = fitted
         photo.is_selected = selected
         photo.selection_locked = True
         photo.decided_at = time.time()
@@ -653,9 +664,7 @@ class Pipeline:
             photo.rejection_reason = None
         else:
             photo.rejection_category = RejectionCategory.MANUAL
-            photo.rejection_reason = MANUAL_REJECTION_REASON
-        self._sync_album()
-        self.save()
+            photo.rejection_reason = FIT_REJECTION_REASON if fitted else MANUAL_REJECTION_REASON
 
     def burst_winner(self, photo_id: str) -> PhotoItem | None:
         """The photo kept from the burst ``photo_id`` belongs to, if it is another photo.
@@ -695,6 +704,7 @@ class Pipeline:
         winner = self.burst_winner(photo_id)
         if photo.is_selected or winner is None:
             raise ValueError("There is no kept photo in this burst to swap with")
+        photo.fitted = winner.fitted = False
         photo.is_selected = True
         photo.selection_locked = True
         photo.rejection_category = RejectionCategory.NONE
@@ -731,6 +741,7 @@ class Pipeline:
         """Drop all manual decisions for a photo and re-curate."""
         photo = self._state.photos[photo_id]
         photo.scene_locked = photo.rating_locked = photo.selection_locked = False
+        photo.fitted = False
         photo.decided_at = time.time()
         self.curate()
 
@@ -927,7 +938,10 @@ class Pipeline:
 
     @_edit()
     def generate_album(
-        self, max_photos_per_page: int = 4, chapter_breaks: bool = True
+        self,
+        max_photos_per_page: int = 4,
+        chapter_breaks: bool = True,
+        page_count: int | None = None,
     ) -> list[AlbumPage]:
         """Build the whole album in one step, replacing existing pages.
 
@@ -935,24 +949,37 @@ class Pipeline:
             max_photos_per_page: Upper bound per page (1-12).
             chapter_breaks: Start every event on a new page with a heading.
                 When ``False`` all keepers flow as one continuous sequence.
+            page_count: Make this many pages, whatever ``max_photos_per_page`` says.
+                There are more only when there are more events than pages.
 
         Returns:
             The new pages.
         """
         pages: list[AlbumPage] = []
+        shares = self._page_shares(page_count) if page_count and chapter_breaks else {}
         if chapter_breaks:
             for cluster in self._state.clusters:
                 pages.extend(
-                    self._plan(self.keepers(cluster.cluster_id), cluster, max_photos_per_page)
+                    self._plan(
+                        self.keepers(cluster.cluster_id),
+                        cluster,
+                        max_photos_per_page,
+                        shares.get(cluster.cluster_id),
+                    )
                 )
         else:
-            pages = self._plan(self.keepers(), None, max_photos_per_page)
+            pages = self._plan(self.keepers(), None, max_photos_per_page, page_count)
         self._state.pages = pages
         self.save()
         return pages
 
     @_edit()
-    def generate_chapter(self, cluster_id: str, max_photos_per_page: int = 4) -> list[AlbumPage]:
+    def generate_chapter(
+        self,
+        cluster_id: str,
+        max_photos_per_page: int = 4,
+        page_count: int | None = None,
+    ) -> list[AlbumPage]:
         """Build (or rebuild) the pages of one event, keeping the others.
 
         The chapter's pages are inserted at the chronologically correct
@@ -961,6 +988,7 @@ class Pipeline:
         Args:
             cluster_id: Event to lay out.
             max_photos_per_page: Upper bound per page (1-12).
+            page_count: Pages of the *whole album*; the event gets its share of them.
 
         Returns:
             The chapter's new pages.
@@ -971,7 +999,8 @@ class Pipeline:
         cluster = self._state.cluster_by_id(cluster_id)
         if cluster is None:
             raise KeyError(f"Unknown event: {cluster_id}")
-        new_pages = self._plan(self.keepers(cluster_id), cluster, max_photos_per_page)
+        share = self._page_shares(page_count).get(cluster_id) if page_count else None
+        new_pages = self._plan(self.keepers(cluster_id), cluster, max_photos_per_page, share)
 
         order = {c.cluster_id: i for i, c in enumerate(self._state.clusters)}
         position = order[cluster_id]
@@ -989,6 +1018,12 @@ class Pipeline:
         self._sync_album()
         self.save()
         return new_pages
+
+    def _page_shares(self, page_count: int) -> dict[str, int]:
+        """How many of the album's pages each event gets, ``cluster_id -> pages``."""
+        counts = Counter(p.cluster_id for p in self._state.photos.values() if p.is_selected)
+        ordered = {c.cluster_id: counts[c.cluster_id] for c in self._state.clusters}
+        return share_pages(ordered, page_count, MAX_PHOTOS_PER_PAGE)
 
     def chapters_built(self) -> set[str]:
         """Ids of the events that currently have album pages."""
@@ -1077,8 +1112,7 @@ class Pipeline:
             if photo.is_selected:
                 kept[key] = kept.get(key, 0) + 1
             if photo.is_selected or (
-                not photo.selection_locked
-                and photo.rejection_category is not RejectionCategory.DUPLICATE
+                not photo.is_pinned and photo.rejection_category is not RejectionCategory.DUPLICATE
             ):
                 available[key] = available.get(key, 0) + 1
         if by is GroupBy.DAY:
@@ -1128,13 +1162,15 @@ class Pipeline:
             else:
                 picks = [(p, True) for p in suggest_additions(members, wanted - len(kept))]
             for photo, keep in picks:
-                self.set_selected(photo.photo_id, keep)
+                self._choose(photo.photo_id, keep, fitted=True)
                 changed.append(photo.photo_id)
+        self._sync_album()
+        self.save()
         return changed
 
     @_edit()
     def fit_to_goal(self) -> list[str]:
-        """Apply :meth:`fit_suggestions` as manual decisions.
+        """Apply :meth:`fit_suggestions`; a later change of the goal may turn them around.
 
         Returns:
             Ids of the photos that were changed, so the caller can offer an undo
@@ -1143,7 +1179,9 @@ class Pipeline:
         additions, removals = self.fit_suggestions()
         changed = [(p, True) for p in additions] + [(p, False) for p in removals]
         for photo, keep in changed:
-            self.set_selected(photo.photo_id, keep)
+            self._choose(photo.photo_id, keep, fitted=True)
+        self._sync_album()
+        self.save()
         return [photo.photo_id for photo, _ in changed]
 
     @_edit()
@@ -1152,6 +1190,7 @@ class Pipeline:
         for photo_id in photo_ids:
             if photo_id in self._state.photos:
                 self._state.photos[photo_id].selection_locked = False
+                self._state.photos[photo_id].fitted = False
                 self._state.photos[photo_id].decided_at = time.time()
         self.curate()
 
@@ -1166,6 +1205,7 @@ class Pipeline:
         photos: Sequence[PhotoItem],
         cluster: EventCluster | None,
         max_photos_per_page: int,
+        page_count: int | None = None,
     ) -> list[AlbumPage]:
         """Delegate to the layout planner."""
         return self._layout_planner.plan_pages(
@@ -1173,6 +1213,7 @@ class Pipeline:
             self._state.config,
             max_photos_per_page=max_photos_per_page,
             cluster=cluster,
+            page_count=page_count,
         )
 
     def _sync_album(self) -> None:

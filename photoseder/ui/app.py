@@ -59,6 +59,7 @@ from photoseder.domain.models import (  # noqa: E402
 )
 from photoseder.orchestrator.pipeline import (  # noqa: E402
     DEFAULT_ALBUM_FILENAME,
+    FIT_REJECTION_REASON,
     GroupBy,
     Pipeline,
 )
@@ -87,13 +88,25 @@ from photoseder.services.thumbnails import (  # noqa: E402
     jpeg_data_uri,
 )
 from photoseder.ui.arranger import arrange_photos  # noqa: E402
+from photoseder.ui.guide import (  # noqa: E402
+    STEP_NAMES,
+    TOUR_SLIDES,
+    GuideStep,
+    StepState,
+    card_html,
+    questions,
+    remember_tour,
+    slide_html,
+    step_states,
+    tour_seen,
+)
 from photoseder.ui.i18n import DEFAULT_LANGUAGE, EN, LANGUAGES, translate  # noqa: E402
 from photoseder.ui.style import (  # noqa: E402
     BASE_CSS,
+    LOGO_PATH,
     hero_html,
     kpi_html,
     pill_html,
-    steps_html,
 )
 
 GALLERY_COLUMNS = 4
@@ -170,6 +183,7 @@ code { direction: ltr; unicode-bidi: embed; }
 .ps-intro, .ps-step, .ps-kpi, .ps-sub, .ps-title, .ps-name, .ps-meta,
 [data-testid="stMarkdownContainer"] { direction: rtl; text-align: right; }
 .ps-chip { direction: ltr; }
+[class*="st-key-guide_search"] input[type="text"] { direction: rtl; }
 /* windows opened with st.dialog (Google Photos steps, burst comparison) */
 [data-testid="stDialog"] [role="dialog"] { direction: rtl; text-align: right; }
 </style>
@@ -227,6 +241,8 @@ def reason_text(photo: PhotoItem) -> str:
         return t("reason_dup_chosen") if photo.selection_locked else t("reason_dup")
     if reason.startswith("Rejected manually"):
         return t("reason_manual")
+    if reason == FIT_REJECTION_REASON:
+        return t("reason_fitted")
     for prefix, key in (
         ("Overexposed", "reason_expo_over"),
         ("Underexposed", "reason_expo_under"),
@@ -874,7 +890,7 @@ def render_photo_card(photo: PhotoItem) -> None:
 
         metrics = photo.metrics
         if photo.is_selected:
-            status = pill_html(t("kept_restored") if photo.selection_locked else t("kept"), "ok")
+            status = pill_html(t("kept_restored") if photo.is_pinned else t("kept"), "ok")
         else:
             status = pill_html(reason_text(photo), "bad")
         st.markdown(
@@ -912,7 +928,7 @@ def render_photo_card(photo: PhotoItem) -> None:
 def render_photo_details(photo: PhotoItem) -> None:
     """What stands behind a card: pin, type, stars and the measurements."""
     metrics = photo.metrics
-    if photo.is_selected and not photo.selection_locked:
+    if photo.is_selected and not photo.is_pinned:
         st.button(
             t("pin_btn"),
             key=f"pin_{photo.photo_id}",
@@ -1634,16 +1650,47 @@ NEXT_STEP_KEYS = (
 )
 
 
+#: The tab where each step of the strip is done.
+STEP_TABS = (
+    "tab_cull",
+    "tab_cull",
+    "tab_album",
+    "tab_album",
+    "tab_album",
+    "tab_album",
+    "tab_studio",
+)
+
+
+def go_to(tab: str) -> None:
+    """Open a tab (for button callbacks); ``tab`` is its text key."""
+    st.session_state[lk("tabs")] = t(tab)
+
+
 def render_progress(pipe: Pipeline) -> None:
-    """A strip of status pills and a hint for the next step."""
+    """A strip of steps, each a button to its tab, and what comes next."""
     steps = progress_steps(pipe)
-    pills = " ".join(
-        pill_html(f"{'✓' if done else '○'} {t(key)}", "ok" if done else "todo")
-        for key, done in steps
-    )
-    st.markdown(f'<div class="ps-intro">{pills}</div>', unsafe_allow_html=True)
     pending = next((index for index, (_, done) in enumerate(steps) if not done), None)
-    st.caption(t("next_done") if pending is None else t(NEXT_STEP_KEYS[pending]))
+    with st.container(horizontal=True, key="ps_strip"):
+        for index, (key, done) in enumerate(steps):
+            tone = "done" if done else "now" if index == pending else "later"
+            st.button(
+                f"{'✓' if done else '○'} {t(key)}",
+                key=f"ps_{tone}_{key}",
+                on_click=go_to,
+                args=(STEP_TABS[index],),
+            )
+    with st.container(horizontal=True, vertical_alignment="center", key="ps_next"):
+        st.caption(t("next_done") if pending is None else t(NEXT_STEP_KEYS[pending]))
+        here = st.session_state.get(lk("tabs"), t(TAB_KEYS[0]))
+        if pending is not None and here != t(STEP_TABS[pending]):
+            st.button(
+                t("take_me"),
+                key="ps_next_go",
+                type="primary",
+                on_click=go_to,
+                args=(STEP_TABS[pending],),
+            )
 
 
 def render_goal_banner(pipe: Pipeline) -> None:
@@ -1879,14 +1926,20 @@ def render_album_tab(pipe: Pipeline) -> None:
     st.subheader(t("build_header"))
 
     left, right = st.columns(2)
-    max_per_page = left.slider(
-        t("max_page"),
-        1,
-        MAX_PHOTOS_PER_PAGE,
-        4,
-        key="album_max_per_page",
-        help=t("max_page_help"),
-    )
+    fit, goal = pipe.album_fit(), pipe.album_goal
+    page_count = goal.pages if goal and fit and fit.status is FitStatus.FIT else None
+    max_per_page = 4
+    if page_count:
+        left.info(t("build_as_planned", pages=pages_text(page_count)))
+    else:
+        max_per_page = left.slider(
+            t("max_page"),
+            1,
+            MAX_PHOTOS_PER_PAGE,
+            4,
+            key="album_max_per_page",
+            help=t("max_page_help"),
+        )
     chapter_breaks = right.checkbox(
         t("chapter_breaks"),
         value=True,
@@ -1898,7 +1951,7 @@ def render_album_tab(pipe: Pipeline) -> None:
     if st.button(t("autopilot_btn"), type="primary"):
 
         def build() -> None:
-            pages = pipe.generate_album(max_per_page, chapter_breaks)
+            pages = pipe.generate_album(max_per_page, chapter_breaks, page_count)
             st.session_state["page_number"] = 1
             flash(t("album_built", n=pages_text(len(pages))))
 
@@ -1922,10 +1975,10 @@ def render_album_tab(pipe: Pipeline) -> None:
         )
 
     with st.expander(t("wizard")):
-        render_wizard(pipe, max_per_page)
+        render_wizard(pipe, max_per_page, page_count)
 
 
-def render_wizard(pipe: Pipeline, max_per_page: int) -> None:
+def render_wizard(pipe: Pipeline, max_per_page: int, page_count: int | None) -> None:
     """Build or rebuild the album one event at a time."""
     st.caption(t("wizard_text"))
     built = pipe.chapters_built()
@@ -1963,11 +2016,11 @@ def render_wizard(pipe: Pipeline, max_per_page: int) -> None:
         label_visibility="collapsed",
     )
     if cols[1].button(t("build_this"), width="stretch"):
-        pages = pipe.generate_chapter(chosen, max_per_page)
+        pages = pipe.generate_chapter(chosen, max_per_page, page_count)
         flash(t("chapter_flash", name=event_label(chosen, lang()), n=pages_text(len(pages))))
         st.rerun()
     if cols[2].button(t("build_next"), width="stretch", disabled=not pending):
-        pages = pipe.generate_chapter(pending[0].cluster_id, max_per_page)
+        pages = pipe.generate_chapter(pending[0].cluster_id, max_per_page, page_count)
         flash(
             t("chapter_flash", name=event_label(pending[0].title, lang()), n=pages_text(len(pages)))
         )
@@ -2425,7 +2478,8 @@ def render_gphotos_wizard() -> None:
 
 
 def open_gphotos_wizard() -> None:
-    """Open the Google Photos window."""
+    """Open the Google Photos window (it takes the place of the tour)."""
+    st.session_state["tour_open"] = False
     st.dialog(t("gphotos_title"), width="large")(render_gphotos_wizard)()
 
 
@@ -2435,22 +2489,162 @@ def render_gphotos_button(where: str) -> None:
         open_gphotos_wizard()
 
 
+def guide_steps(pipe: Pipeline | None) -> list[GuideStep]:
+    """The six steps to an album, with the open folder's own numbers."""
+    tabs = ("tab_cull", "tab_cull", "tab_album", "tab_album", "tab_album", "tab_studio")
+    if pipe is None:
+        return [GuideStep(name, tab) for name, tab in zip(STEP_NAMES, tabs, strict=True)]
+    done = dict(progress_steps(pipe))
+    total, kept, goal = len(pipe.state.photos), len(pipe.keepers()), pipe.album_goal
+    facts = {
+        "open": t("fact_open", n=total),
+        "cull": t("fact_cull", kept=kept, out=total - kept),
+        "plan": t("fact_plan", pages=pages_text(goal.pages), per=goal.photos_per_page)
+        if goal
+        else "",
+        "fit": t("fact_fit", kept=kept, target=goal.target_photos) if goal else "",
+        "build": t("fact_build", pages=pages_text(len(pipe.state.pages)))
+        if pipe.state.pages
+        else "",
+    }
+    finished = {
+        "open": done["prog_scan"],
+        "cull": done["prog_cull"],
+        "plan": done["prog_name"] and done["prog_plan"],
+        "fit": done["prog_fit"],
+        "build": done["prog_album"],
+        "export": done["prog_export"],
+    }
+    return [
+        GuideStep(name, tab, finished[name], facts.get(name, ""))
+        for name, tab in zip(STEP_NAMES, tabs, strict=True)
+    ]
+
+
+GUIDE_COLUMNS = 3
+
+
+def render_guide(pipe: Pipeline | None) -> None:
+    """The guide: step cards that know where the user stands, and questions to open."""
+    title, tour = st.columns([4, 1], vertical_alignment="center")
+    title.subheader(t("guide_steps_title"))
+    if tour.button(t("tour_btn"), key="tour_open_btn", width="stretch"):
+        st.session_state["tour_index"] = 0
+        st.session_state["tour_open"] = True
+
+    steps = guide_steps(pipe)
+    states = step_states(steps)
+    for start in range(0, len(steps), GUIDE_COLUMNS):
+        columns = st.columns(GUIDE_COLUMNS)
+        for offset, column in enumerate(columns):
+            index = start + offset
+            step = steps[index]
+            state = states[index] if pipe else StepState.LATER
+            with column, st.container(border=True, key=f"ps_card_{state}_{step.name}"):
+                st.markdown(
+                    card_html(
+                        index + 1,
+                        step.name,
+                        t(f"guide_{step.name}_t"),
+                        t(f"guide_{step.name}_d"),
+                        "" if state is StepState.LATER else t(f"state_{state}"),
+                        step.fact,
+                    ),
+                    unsafe_allow_html=True,
+                )
+                if pipe is not None:
+                    st.button(
+                        t("take_me"),
+                        key=f"guide_go_{step.name}",
+                        type="primary" if state is StepState.NOW else "secondary",
+                        on_click=go_to,
+                        args=(step.tab,),
+                        width="stretch",
+                    )
+    st.caption(t("guide_saved"))
+
+    st.subheader(t("guide_questions"))
+    search = st.text_input(
+        t("guide_search"),
+        key=lk("guide_search"),
+        placeholder=t("guide_search_hint"),
+        label_visibility="collapsed",
+    )
+    found = questions(t("guide"), search)
+    if not found:
+        st.info(t("guide_none"))
+    for heading, body in found:
+        with st.expander(heading, expanded=bool(search.strip()) and len(found) <= 2):
+            st.markdown(body)
+
+
+def close_tour() -> None:
+    """The tour was finished, skipped or closed."""
+    st.session_state["tour_open"] = False
+    remember_tour()
+
+
+def render_tour() -> None:
+    """The opening tour: a few slides with back, next and skip."""
+    last = len(TOUR_SLIDES) - 1
+    index = min(st.session_state.get("tour_index", 0), last)
+    name = TOUR_SLIDES[index]
+    st.markdown(
+        slide_html(name, t(f"tour_{name}_t"), t(f"tour_{name}_d"), index, len(TOUR_SLIDES)),
+        unsafe_allow_html=True,
+    )
+
+    def move(to: int) -> None:
+        st.session_state["tour_index"] = to
+
+    back, skip, onward = st.columns(3)
+    back.button(
+        t("tour_back"),
+        key="tour_back",
+        disabled=index == 0,
+        on_click=move,
+        args=(index - 1,),
+        width="stretch",
+    )
+    if index < last and skip.button(t("tour_skip"), key="tour_skip", width="stretch"):
+        close_tour()
+        st.rerun()
+    if index < last:
+        onward.button(
+            t("tour_next"),
+            key="tour_next",
+            type="primary",
+            on_click=move,
+            args=(index + 1,),
+            width="stretch",
+        )
+    elif onward.button(t("tour_done"), key="tour_done", type="primary", width="stretch"):
+        close_tour()
+        st.rerun()
+
+
+def show_tour() -> None:
+    """Open the tour when it was asked for, or by itself the very first time."""
+    if "tour_open" not in st.session_state:
+        st.session_state["tour_open"] = pipeline() is None and not tour_seen()
+    if st.session_state["tour_open"]:
+        st.dialog(t("tour_title"), on_dismiss=close_tour)(render_tour)()
+
+
 def render_welcome() -> None:
     """Landing view shown before a folder is opened."""
     st.markdown(hero_html(t("tagline")), unsafe_allow_html=True)
     intro(t("welcome"))
-    st.markdown(
-        steps_html([(t(f"step{n}_t"), t(f"step{n}_d")) for n in range(1, 5)]),
-        unsafe_allow_html=True,
-    )
     render_gphotos_button("welcome")
-    with st.expander(t("guide_title")):
-        st.markdown(t("guide"))
+    render_guide(None)
+
+
+TAB_KEYS = ("tab_cull", "tab_organize", "tab_album", "tab_studio", "tab_guide")
 
 
 def main() -> None:
     """Application entry point."""
-    st.set_page_config(page_title="PhotoSeder", layout="wide")
+    st.set_page_config(page_title="PhotoSeder", page_icon=str(LOGO_PATH), layout="wide")
     st.session_state.setdefault("lang", DEFAULT_LANGUAGE)
     st.markdown(BASE_CSS, unsafe_allow_html=True)
     render_sidebar()
@@ -2459,6 +2653,7 @@ def main() -> None:
     pipe = pipeline()
     if pipe is None:
         render_welcome()
+        show_tour()
         return
 
     st.markdown(hero_html(t("tagline"), str(pipe.root)), unsafe_allow_html=True)
@@ -2473,9 +2668,12 @@ def main() -> None:
         return
 
     render_progress(pipe)
-    cull, organize, album, studio, guide = st.tabs(
-        [t("tab_cull"), t("tab_organize"), t("tab_album"), t("tab_studio"), t("tab_guide")]
-    )
+    labels = {t(key): key for key in TAB_KEYS}
+    # The key changes with the language, so the open tab is carried over by hand.
+    if lk("tabs") not in st.session_state:
+        st.session_state[lk("tabs")] = t(st.session_state.get("open_tab", TAB_KEYS[0]))
+    cull, organize, album, studio, guide = st.tabs(list(labels), key=lk("tabs"), on_change="rerun")
+    st.session_state["open_tab"] = labels.get(st.session_state[lk("tabs")], TAB_KEYS[0])
     with cull:
         render_goal_banner(pipe)
         render_cull_tab(pipe)
@@ -2486,7 +2684,8 @@ def main() -> None:
     with studio:
         render_studio_tab(pipe)
     with guide:
-        st.markdown(t("guide"))
+        render_guide(pipe)
+    show_tour()
 
 
 main()
