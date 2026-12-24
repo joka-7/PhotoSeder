@@ -2,8 +2,8 @@
 
 Windows always has Edge. PhotoSeder uses it to show its own window and to turn
 the exported album into a PDF, which gives exactly the pages the album shows,
-with real text in any language. Nothing is sent anywhere: the browser opens a
-local file with a throw-away profile.
+with real text in any language. The browser opens a local file with a throw-away
+profile, so the photos stay here; the browser itself may still contact its maker.
 """
 
 from __future__ import annotations
