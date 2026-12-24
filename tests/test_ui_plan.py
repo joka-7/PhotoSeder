@@ -1,4 +1,4 @@
-"""Smoke test of the plan tab and progress strip in the real Streamlit script."""
+"""Smoke tests of the real Streamlit script."""
 
 from __future__ import annotations
 
@@ -29,10 +29,10 @@ def test_plan_tab_saves_name_and_goal(tmp_path: Path) -> None:
     # Arrange
     app = _open_app(tmp_path)
     assert not app.exception
-    assert len(app.tabs) == 7
+    assert len(app.tabs) == 5
 
     # Act
-    app.text_input[0].set_value("My Album").run()
+    next(i for i in app.text_input if i.label == "שם האלבום").set_value("My Album").run()
     next(b for b in app.button if b.label == "שמירת התכנון").click().run()
 
     # Assert
@@ -96,3 +96,74 @@ def test_suggestions_show_photos_with_remove_buttons(tmp_path: Path) -> None:
     assert remove_buttons
     remove_buttons[0].click().run()
     assert len(app.session_state["pipeline"].keepers()) == kept - 1
+
+
+def test_every_screen_draws_with_an_album_in_both_languages(tmp_path: Path) -> None:
+    # Arrange
+    app = _open_app(tmp_path)
+    pipe = app.session_state["pipeline"]
+    for photo_id in list(pipe.state.photos):
+        pipe.set_selected(photo_id, True)
+    pipe.generate_album()
+
+    for language in ("he", "en"):
+        # Act
+        next(r for r in app.radio if r.key == "lang").set_value(language).run()
+
+        # Assert
+        assert not app.exception and not app.error
+
+
+def test_presets_move_the_sliders_and_undo_takes_back_a_choice(tmp_path: Path) -> None:
+    # Arrange
+    app = _open_app(tmp_path)
+    pipe = app.session_state["pipeline"]
+
+    # Act
+    next(r for r in app.sidebar.radio if r.label == "כמה להחמיר").set_value("strict").run()
+
+    # Assert
+    assert not app.exception
+    assert pipe.state.config.blur_threshold == 160 and pipe.state.config.reject_threshold == 0.5
+
+    # Act: reject one photo and take it back.
+    kept = len(pipe.keepers())
+    next(b for b in app.button if b.label == "פסילה").click().run()
+    assert len(pipe.keepers()) == kept - 1
+    next(b for b in app.button if b.key == "undo_edit_cull").click().run()
+
+    # Assert
+    assert not app.exception and len(pipe.keepers()) == kept
+
+
+def test_moving_files_asks_first(tmp_path: Path) -> None:
+    # Arrange
+    app = _open_app(tmp_path)
+    names = {p.name for p in tmp_path.glob("*.jpg")}
+
+    # Act
+    next(b for b in app.button if b.label == "לבצע").click().run()
+
+    # Assert: nothing moved until the question is answered.
+    assert not app.exception
+    assert {p.name for p in tmp_path.glob("*.jpg")} == names
+    next(b for b in app.button if b.key == "confirm_yes").click().run()
+    assert not app.exception
+    assert not list(tmp_path.glob("*.jpg"))
+
+
+def test_nothing_kept_offers_a_way_out(tmp_path: Path) -> None:
+    # Arrange: every photo is flat grey, so all are rejected.
+    for index in range(6):
+        Image.new("RGB", (900, 600), (90 + index * 9, 120, 120)).save(tmp_path / f"g{index}.jpg")
+    app = AppTest.from_file(str(APP), default_timeout=120)
+    app.session_state["pending_open"] = str(tmp_path)
+
+    # Act
+    app.run()
+
+    # Assert
+    assert any("0 מתוך 6" in w.value for w in app.warning)
+    next(b for b in app.button if b.label == "להחמיר פחות").click().run()
+    assert not app.exception
+    assert app.session_state["pipeline"].state.config.blur_threshold == 50

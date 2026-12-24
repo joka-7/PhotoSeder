@@ -43,7 +43,8 @@ STATE_SCHEMA_VERSION = 1
 #: Version of the pixel measurements (blur, exposure, faces, hash...). Raise it
 #: whenever the analyzer measures something differently: cached measurements
 #: from an older version are then re-read from the images instead of reused.
-ANALYSIS_VERSION = 1
+#: 2: capture dates also come from Google Takeout files and file names.
+ANALYSIS_VERSION = 2
 
 IMAGE_EXTENSIONS: frozenset[str] = frozenset(
     {".jpg", ".jpeg", ".png", ".webp", ".bmp", ".tif", ".tiff", ".heic", ".heif"}
@@ -318,6 +319,11 @@ class PhotoItem:
         selection_locked: The user overrode keep/reject.
         focal_x: Horizontal position of the faces, ``0..100`` (``50`` when none).
         focal_y: Vertical position of the faces, ``0..100`` (``50`` when none).
+        focal_locked: The user chose the part of the photo to keep when cropping.
+        caption: Text the user wrote for the photo; printed in the album.
+        decided_at: When the user last decided something about the photo (Unix
+            time, ``0`` = never). When the same photo is known to the main folder
+            and to a day folder, the newer decision wins.
     """
 
     photo_id: str
@@ -342,6 +348,9 @@ class PhotoItem:
     selection_locked: bool = False
     focal_x: float = 50.0
     focal_y: float = 50.0
+    focal_locked: bool = False
+    caption: str = ""
+    decided_at: float = 0.0
 
     @property
     def fingerprint(self) -> Fingerprint:
@@ -428,6 +437,9 @@ class PhotoItem:
             "selection_locked": self.selection_locked,
             "focal_x": self.focal_x,
             "focal_y": self.focal_y,
+            "focal_locked": self.focal_locked,
+            "caption": self.caption,
+            "decided_at": self.decided_at,
         }
 
     @classmethod
@@ -461,6 +473,9 @@ class PhotoItem:
             selection_locked=bool(data.get("selection_locked", False)),
             focal_x=float(data.get("focal_x", fallback_x)),
             focal_y=float(data.get("focal_y", fallback_y)),
+            focal_locked=bool(data.get("focal_locked", False)),
+            caption=str(data.get("caption", "")),
+            decided_at=float(data.get("decided_at", 0.0)),
         )
 
 
@@ -705,6 +720,7 @@ class ProjectState:
         album_title: The album's name (empty until the user sets one).
         album_goal: ``{"pages": n, "photos_per_page": m}`` the user is aiming
             for, or empty when no goal is set.
+        cover_photo_id: Photo printed on the cover page (empty = text only).
     """
 
     root: Path
@@ -719,6 +735,7 @@ class ProjectState:
     face_detector: str = ""
     album_title: str = ""
     album_goal: dict[str, int] = field(default_factory=dict)
+    cover_photo_id: str = ""
 
     def photos_by_path(self) -> dict[str, PhotoItem]:
         """Index photos by their current relative path."""
@@ -747,6 +764,7 @@ class ProjectState:
             "face_detector": self.face_detector,
             "album_title": self.album_title,
             "album_goal": dict(self.album_goal),
+            "cover_photo_id": self.cover_photo_id,
         }
 
     @classmethod
@@ -774,4 +792,5 @@ class ProjectState:
             face_detector=str(data.get("face_detector", "")),
             album_title=str(data.get("album_title", "")),
             album_goal={str(k): int(v) for k, v in data.get("album_goal", {}).items()},
+            cover_photo_id=str(data.get("cover_photo_id", "")),
         )

@@ -17,7 +17,10 @@ Safety rules:
     * The journal is written atomically (temporary file + ``os.replace``)
       *before* the first file is touched and again as the batch progresses,
       so a crash in the middle of a batch leaves a journal that can undo
-      whatever was already done.
+      whatever was already done. Operations finished after the last write are
+      recognised on the disk (:meth:`FolderOrganizer.recover_interrupted`).
+    * The journal is a file in the photo folder, so it may come from someone
+      else. Paths that lead out of the project folder are never used.
     * Undo of a ``MOVE`` moves the file back only if the original location is
       free. Undo of a ``COPY`` / ``HARDLINK`` deletes the destination only if
       it is still the very file the batch created (same inode and size), so a
@@ -31,10 +34,11 @@ Safety rules:
 from __future__ import annotations
 
 import dataclasses
+import filecmp
 import json
 import os
 import shutil
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from datetime import datetime, timedelta
 from pathlib import Path, PurePosixPath, PureWindowsPath
 
@@ -75,6 +79,7 @@ COMPANION_TIME_TOLERANCE = timedelta(minutes=30)
 
 _JOURNAL_VERSION = 2  # 2: paths relative to the project folder
 _JOURNAL_FLUSH_EVERY = 25
+_SKIPPED = "Skipped"
 
 
 class FolderOrganizer:
@@ -144,6 +149,7 @@ class FolderOrganizer:
 
         ordered = sorted(photos, key=lambda p: (p.captured_at, p.rel_path))
         allowed = self._within_folder_limit(ordered, strategy, titles, options)
+        vacated = self._vacated_by_renaming(ordered, options) if renaming else set()
         placed: list[tuple[PhotoItem, Path, Path]] = []  # photo, its folder, its final path
         for photo in ordered:
             if renaming:
@@ -171,7 +177,7 @@ class FolderOrganizer:
             position = options.page_positions.get(photo.photo_id)
             if options.number_in_page and position is not None:
                 name = f"{position:02d}_{name}"
-            destination = self._free_destination(target_dir / name, claimed, own=source)
+            destination = self._free_destination(target_dir / name, claimed, source, vacated)
             placed.append((photo, target_dir, destination))
             if destination == source:
                 claimed.add(os.path.normcase(str(destination)))
@@ -194,7 +200,54 @@ class FolderOrganizer:
             transactions.extend(
                 self._plan_companions(placed, ordered, strategy, mode, options, claimed)
             )
-        return transactions
+        return self._in_free_order(transactions, claimed) if vacated else transactions
+
+    def _vacated_by_renaming(
+        self, photos: Sequence[PhotoItem], options: OrganizeOptions
+    ) -> set[str]:
+        """Current paths that become free because their photo gets another custom name.
+
+        Without them, shifting ``Trip_001, Trip_002`` by one number would see
+        every new name as taken and produce ``Trip_002_1``.
+        """
+        vacated: set[str] = set()
+        for photo in photos:
+            chosen = options.custom_names.get(photo.photo_id)
+            source = photo.absolute_path(self._root)
+            if chosen and _safe_folder_name(chosen) + source.suffix.lower() != source.name:
+                vacated.add(os.path.normcase(str(source)))
+        return vacated
+
+    @staticmethod
+    def _in_free_order(
+        transactions: Sequence[FileTransaction], claimed: set[str]
+    ) -> list[FileTransaction]:
+        """Order renames so each one finds its new name already free.
+
+        When names go round in a circle (two photos swapping names), one file
+        steps aside to a temporary name first.
+        """
+        waiting = {os.path.normcase(tx.source): tx for tx in transactions}
+        ordered: list[FileTransaction] = []
+        while waiting:
+            ready = [
+                key
+                for key, tx in waiting.items()
+                if os.path.normcase(tx.destination) not in waiting
+                or os.path.normcase(tx.destination) == key
+            ]
+            if ready:
+                ordered.extend(waiting.pop(key) for key in ready)
+                continue
+            key, blocked = next(iter(waiting.items()))
+            aside = FolderOrganizer._free_destination(
+                Path(blocked.source).with_name(f"_renaming_{Path(blocked.source).name}"), claimed
+            )
+            claimed.add(os.path.normcase(str(aside)))
+            ordered.append(dataclasses.replace(blocked, destination=str(aside)))
+            del waiting[key]
+            waiting[os.path.normcase(str(aside))] = dataclasses.replace(blocked, source=str(aside))
+        return ordered
 
     # ------------------------------------------------------------ companions
 
@@ -384,17 +437,25 @@ class FolderOrganizer:
         return None
 
     @staticmethod
-    def _free_destination(candidate: Path, claimed: set[str], own: Path | None = None) -> Path:
+    def _free_destination(
+        candidate: Path,
+        claimed: set[str],
+        own: Path | None = None,
+        vacated: Collection[str] = (),
+    ) -> Path:
         """Return ``candidate`` or the first ``stem_N`` variant that is free.
 
         ``own`` is the file being moved: a destination equal to it counts as
-        free, so a file that already has the right name is left alone.
+        free, so a file that already has the right name is left alone. Paths in
+        ``vacated`` are occupied now but will be free when the batch runs.
         """
         destination = candidate
         counter = 0
-        while (os.path.lexists(destination) and destination != own) or os.path.normcase(
-            str(destination)
-        ) in claimed:
+        while os.path.normcase(str(destination)) in claimed or (
+            os.path.lexists(destination)
+            and destination != own
+            and os.path.normcase(str(destination)) not in vacated
+        ):
             counter += 1
             destination = candidate.with_name(f"{candidate.stem}_{counter}{candidate.suffix}")
         return destination
@@ -453,8 +514,9 @@ class FolderOrganizer:
         self._write_journal(journal)
         try:
             for index, transaction in enumerate(batch.transactions, start=1):
+                known_dirs = len(batch.created_dirs)
                 self._execute(transaction, batch)
-                if index % _JOURNAL_FLUSH_EVERY == 0:
+                if index % _JOURNAL_FLUSH_EVERY == 0 or len(batch.created_dirs) > known_dirs:
                     self._write_journal(journal)
         finally:
             if batch.executed_count == 0 and not batch.created_dirs:
@@ -491,7 +553,7 @@ class FolderOrganizer:
             transaction.executed = True
         except OSError as exc:
             transaction.executed = False
-            transaction.note = f"Skipped: {exc}"
+            transaction.note = f"{_SKIPPED}: {exc}"
 
     def _make_dirs(self, directory: Path, batch: OperationBatch) -> None:
         """Create ``directory`` and record each newly created level."""
@@ -515,6 +577,50 @@ class FolderOrganizer:
         journal = self._read_journal()
         return journal[-1] if journal else None
 
+    def recover_interrupted(self) -> OperationBatch | None:
+        """Notice operations of the last batch that a crash left unrecorded.
+
+        The journal is not rewritten after every single file, so after a crash
+        some finished operations are still marked as pending. The disk tells
+        which ones: a moved file is gone from its source and present at its
+        destination; a finished copy is identical to its source.
+
+        Returns:
+            The corrected batch, or ``None`` when nothing had to be corrected.
+        """
+        journal = self._read_journal()
+        if not journal:
+            return None
+        batch = journal[-1]
+        found = False
+        for transaction in batch.transactions:
+            if transaction.executed or transaction.note.startswith(_SKIPPED):
+                continue
+            if self._was_completed(transaction):
+                stat = Path(transaction.destination).stat()
+                transaction.dest_inode, transaction.dest_size = stat.st_ino, stat.st_size
+                transaction.executed = found = True
+        if not found:
+            return None
+        self._write_journal(journal)
+        return batch
+
+    @staticmethod
+    def _was_completed(transaction: FileTransaction) -> bool:
+        """Whether the disk shows that a pending operation did take place."""
+        source, destination = Path(transaction.source), Path(transaction.destination)
+        try:
+            if not destination.is_file():
+                return False
+            if transaction.mode is FileActionMode.MOVE:
+                return not os.path.lexists(source)
+            return source.is_file() and (
+                os.path.samefile(source, destination)
+                or filecmp.cmp(source, destination, shallow=False)
+            )
+        except OSError:
+            return False
+
     def undo_last_operation(self) -> OperationBatch | None:
         """Revert the most recent journaled batch.
 
@@ -525,6 +631,7 @@ class FolderOrganizer:
         Returns:
             The reverted batch, or ``None`` when the journal is empty.
         """
+        self.recover_interrupted()
         journal = self._read_journal()
         if not journal:
             return None
@@ -623,16 +730,47 @@ class FolderOrganizer:
         }
 
     def _read_journal(self) -> list[OperationBatch]:
-        """Load all journaled batches; a missing or corrupt file yields none."""
+        """Load all journaled batches; a missing or corrupt file yields none.
+
+        A corrupt journal is set aside as ``.photoseder_journal.json.corrupt``
+        instead of being overwritten by the next batch.
+        """
         try:
             raw = json.loads(self._journal_path.read_text(encoding="utf-8"))
-            return [
+            batches = [
                 self._absolute_batch(OperationBatch.from_dict(b)) for b in raw.get("batches", [])
             ]
-        except FileNotFoundError:
+        except (FileNotFoundError, PermissionError):
             return []
         except (OSError, ValueError, KeyError, TypeError, AttributeError):
+            try:
+                os.replace(
+                    self._journal_path,
+                    self._journal_path.with_name(self._journal_path.name + ".corrupt"),
+                )
+            except OSError:
+                return []
             return []
+        return [batch for batch in map(self._confined, batches) if batch.transactions]
+
+    def _confined(self, batch: OperationBatch) -> OperationBatch:
+        """Drop every journaled path that leads out of the project folder."""
+        root = os.path.realpath(self._root)
+
+        def inside(path: str) -> bool:
+            # The last part is not resolved: a link is moved or removed itself.
+            head, tail = os.path.split(path)
+            if tail in ("", ".", ".."):
+                return False
+            return Path(os.path.realpath(head)).is_relative_to(root)
+
+        return dataclasses.replace(
+            batch,
+            transactions=[
+                t for t in batch.transactions if inside(t.source) and inside(t.destination)
+            ],
+            created_dirs=[d for d in batch.created_dirs if inside(d)],
+        )
 
     def _write_journal(self, batches: list[OperationBatch]) -> None:
         """Persist the journal atomically, or delete it when empty."""

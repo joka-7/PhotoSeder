@@ -21,6 +21,10 @@ Write safety:
     same directory and swapped in with ``os.replace``; an interrupted write
     can never leave a truncated original. The original access/modification
     times are restored afterwards.
+
+    A file whose existing EXIF block cannot be read back completely is left
+    alone and reported as failed: writing a fresh block would erase the capture
+    date, the location and everything else the camera stored.
 """
 
 from __future__ import annotations
@@ -28,9 +32,11 @@ from __future__ import annotations
 import io
 import os
 import re
+import struct
 from pathlib import Path
 
 import piexif
+from PIL import Image
 
 from photoseder.domain.models import JPEG_EXTENSIONS, PhotoItem
 from photoseder.services.interfaces import MetadataStatus, MetadataWriteResult
@@ -44,13 +50,38 @@ QUALITY_TIERS: dict[int, str] = {
     1: "Weak_1Star",
 }
 
-_DESCRIPTION_PATTERN = re.compile(r"^\[PhotoSeder: [^\]]*\]\s*")
-# EXIF tags whose values some cameras store with the wrong type, which makes
-# ``piexif.dump`` fail. They carry no information PhotoSeder needs.
-_FRAGILE_EXIF_TAGS = (
-    piexif.ExifIFD.SceneType,
-    piexif.ExifIFD.FileSource,
-    piexif.ExifIFD.MakerNote,
+_DESCRIPTION_PATTERN = re.compile(rb"^\[PhotoSeder: [^\]]*\]\s*")
+# One-byte EXIF tags that some cameras store as a number, which makes
+# ``piexif.dump`` fail. They are converted, not dropped.
+_ONE_BYTE_EXIF_TAGS = (piexif.ExifIFD.SceneType, piexif.ExifIFD.FileSource)
+_EXIF_POINTER, _GPS_POINTER = 0x8769, 0x8825
+_EXIF_ERRORS = (ValueError, KeyError, TypeError, struct.error, piexif.InvalidImageDataError)
+
+
+class UnreadableExifError(ValueError):
+    """The file has EXIF data that would be lost by rewriting it."""
+
+
+def _camera_facts(jpeg_bytes: bytes) -> dict[tuple[int, int], object]:
+    """The camera's own tags as Pillow reads them, keyed by ``(ifd, tag)``."""
+    with Image.open(io.BytesIO(jpeg_bytes)) as image:
+        exif = image.getexif()
+        facts = {(0, tag): value for tag, value in exif.items() if tag not in _CHANGING_TAGS}
+        for pointer in (_EXIF_POINTER, _GPS_POINTER):
+            facts.update({(pointer, tag): value for tag, value in exif.get_ifd(pointer).items()})
+    return facts
+
+
+#: Tags PhotoSeder writes, and offsets that move when the block is rewritten.
+_CHANGING_TAGS = frozenset(
+    {
+        piexif.ImageIFD.Rating,
+        piexif.ImageIFD.RatingPercent,
+        piexif.ImageIFD.XPKeywords,
+        piexif.ImageIFD.ImageDescription,
+        _EXIF_POINTER,
+        _GPS_POINTER,
+    }
 )
 
 
@@ -98,6 +129,7 @@ class ExifMetadataWriter:
             exif_bytes = self._build_exif(original, photo, cluster_title)
             output = io.BytesIO()
             piexif.insert(exif_bytes, original, output)
+            self._check_nothing_lost(original, output.getvalue())
 
             temporary = path.with_name(f".{path.name}.photoseder_tmp")
             try:
@@ -106,7 +138,7 @@ class ExifMetadataWriter:
             finally:
                 temporary.unlink(missing_ok=True)
             os.utime(path, ns=(stat.st_atime_ns, stat.st_mtime_ns))
-        except (OSError, ValueError, KeyError, TypeError, piexif.InvalidImageDataError) as exc:
+        except (OSError, *_EXIF_ERRORS) as exc:
             return MetadataWriteResult(MetadataStatus.FAILED, str(exc))
         return MetadataWriteResult(MetadataStatus.WRITTEN)
 
@@ -114,8 +146,10 @@ class ExifMetadataWriter:
         """Merge PhotoSeder's tags into the file's existing EXIF block."""
         try:
             exif = piexif.load(jpeg_bytes)
-        except (ValueError, KeyError, TypeError, piexif.InvalidImageDataError):
-            exif = {}
+        except _EXIF_ERRORS as exc:
+            raise UnreadableExifError(
+                "The photo information (EXIF) in this file is damaged; the file was left as it is"
+            ) from exc
         for ifd in ("0th", "Exif", "GPS", "1st", "Interop"):
             exif.setdefault(ifd, {})
         exif.setdefault("thumbnail", None)
@@ -131,23 +165,38 @@ class ExifMetadataWriter:
 
         try:
             return piexif.dump(exif)
-        except (ValueError, KeyError, TypeError):
-            # Some cameras write malformed tags; drop the known offenders and
-            # the embedded thumbnail, then retry once.
-            for tag in _FRAGILE_EXIF_TAGS:
-                exif["Exif"].pop(tag, None)
+        except _EXIF_ERRORS:
+            # Repair the known offenders and drop the embedded thumbnail (it can
+            # always be made again from the picture), then retry once.
+            for tag in _ONE_BYTE_EXIF_TAGS:
+                value = exif["Exif"].get(tag)
+                if isinstance(value, int):
+                    exif["Exif"][tag] = bytes([value & 0xFF])
             exif["1st"] = {}
             exif["thumbnail"] = None
             return piexif.dump(exif)
 
     @staticmethod
+    def _check_nothing_lost(before: bytes, after: bytes) -> None:
+        """Raise when a tag that was readable before the write is not there after it."""
+        missing = _camera_facts(before).keys() - _camera_facts(after).keys()
+        if missing:
+            raise UnreadableExifError(
+                "Writing would lose photo information (EXIF); the file was left as it is"
+            )
+
+    @staticmethod
     def _description(
         existing: bytes | str | None, photo: PhotoItem, cluster_title: str | None
     ) -> bytes:
-        """Build ``ImageDescription``, preserving any user caption."""
-        if isinstance(existing, bytes):
-            existing = existing.decode("utf-8", errors="replace")
-        caption = _DESCRIPTION_PATTERN.sub("", (existing or "").strip("\x00 "))
+        """Build ``ImageDescription``, preserving any user caption byte for byte.
+
+        The caption may be in any encoding (old Hebrew captions often are not
+        UTF-8), so it is never decoded.
+        """
+        if isinstance(existing, str):
+            existing = existing.encode("utf-8")
+        caption = _DESCRIPTION_PATTERN.sub(b"", (existing or b"").strip(b"\x00 "))
         parts = [
             f"Scene={photo.scene.label}",
             f"Tier={QUALITY_TIERS[photo.star_rating]}",
@@ -155,4 +204,4 @@ class ExifMetadataWriter:
         if cluster_title:
             parts.append(f"Event={cluster_title.replace(']', ')')}")
         summary = f"[PhotoSeder: {'; '.join(parts)}]"
-        return f"{summary} {caption}".strip().encode("utf-8")
+        return (summary.encode("utf-8") + b" " + caption).strip()

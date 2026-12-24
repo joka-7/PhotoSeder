@@ -19,10 +19,17 @@ from pathlib import Path
 
 from PIL import Image, ImageOps
 
+import photoseder.services.heic  # noqa: F401  (Pillow learns to open HEIC)
 from photoseder.domain.models import PhotoItem
 
 CACHE_DIRNAME = ".photoseder_cache"
 THUMBNAIL_EDGE = 512
+#: Long edge of the picture shown when photos are reviewed one by one.
+LARGE_EDGE = 1600
+
+# Pillow refuses images of more than twice this many pixels. Its default stops
+# at 179 megapixels, below what 200-megapixel phone cameras produce.
+Image.MAX_IMAGE_PIXELS = 150_000_000
 
 
 def load_upright_rgb(path: Path, max_edge: int) -> Image.Image:
@@ -38,11 +45,14 @@ def load_upright_rgb(path: Path, max_edge: int) -> Image.Image:
     Raises:
         OSError: If the file cannot be read or decoded.
     """
-    with Image.open(path) as image:
-        image.draft("RGB", (max_edge, max_edge))
-        upright = ImageOps.exif_transpose(image)
-        upright.thumbnail((max_edge, max_edge), Image.Resampling.LANCZOS)
-        return upright.convert("RGB")
+    try:
+        with Image.open(path) as image:
+            image.draft("RGB", (max_edge, max_edge))
+            upright = ImageOps.exif_transpose(image)
+            upright.thumbnail((max_edge, max_edge), Image.Resampling.LANCZOS)
+            return upright.convert("RGB")
+    except Image.DecompressionBombError as exc:
+        raise OSError(f"The image is too large to open: {exc}") from exc
 
 
 def encode_jpeg(image: Image.Image, quality: int) -> bytes:
@@ -60,16 +70,17 @@ def jpeg_data_uri(data: bytes) -> str:
 class ThumbnailCache:
     """Creates and serves cached thumbnails for one project folder."""
 
-    def __init__(self, root: Path, edge: int = THUMBNAIL_EDGE) -> None:
+    def __init__(self, root: Path, edge: int = THUMBNAIL_EDGE, folder: str = "thumbs") -> None:
         """Bind the cache to a project folder.
 
         Args:
             root: Project folder.
             edge: Long edge of generated thumbnails in pixels.
+            folder: Sub-folder of the cache; each size needs its own.
         """
         self._root = root
         self._edge = edge
-        self._directory = root / CACHE_DIRNAME / "thumbs"
+        self._directory = root / CACHE_DIRNAME / folder
 
     def path_for(self, photo: PhotoItem) -> Path | None:
         """Return the thumbnail file for a photo, creating it if needed.

@@ -47,6 +47,7 @@ from photoseder.domain.enums import LayoutTemplate, PrintLevel
 from photoseder.domain.models import PRINT_DPI_GOOD, PRINT_DPI_MIN, AlbumPage, PhotoItem
 from photoseder.services.interfaces import ExportOptions, PrintQuality
 from photoseder.services.labels import event_label, format_date
+from photoseder.services.state_manager import EXPORT_MARKER, is_exported_album
 from photoseder.services.thumbnails import encode_jpeg, jpeg_data_uri, load_upright_rgb
 
 type ImageSource = Callable[[PhotoItem], str]
@@ -67,6 +68,14 @@ _CHAPTER_HEIGHT_MM = 11.0
 _MM_PER_INCH = 25.4
 PORTABLE_HTML_NAME = "album.html"
 PORTABLE_IMAGE_DIR = "images"
+#: Written into every exported document, to tell our files from the user's own.
+GENERATOR_TAG = '<meta name="generator" content="PhotoSeder">'
+_EXPORTED_IMAGE = re.compile(r"\d{3,}_.+\.jpg")
+#: Share of the page's width and height the cover photo takes.
+_COVER_PHOTO_SHARE = (0.62, 0.52)
+_CENTER = "50.0% 50.0%"
+#: Formats a browser cannot show from a link; they are always embedded.
+_NOT_FOR_BROWSERS = frozenset({".heic", ".heif", ".tif", ".tiff"})
 
 
 def cell_sizes_mm(
@@ -136,16 +145,20 @@ def _safe_stem(name: str) -> str:
     return stem[:60] or "photo"
 
 
-_TEMPLATE = """<!DOCTYPE html>
+_TEMPLATE = (
+    """<!DOCTYPE html>
 <html lang="{{ lang }}">
 <head>
 <meta charset="utf-8">
+"""
+    + GENERATOR_TAG
+    + """
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{ title }}</title>
 <style>
-  @page { size: {{ page_w }}mm {{ page_h }}mm; margin: 0; }
+  @page { size: {{ sheet_w }}mm {{ sheet_h }}mm; margin: 0; }
   :root {
-    --u: min(1mm, calc({{ fit_w }}vw / {{ page_w }}), calc({{ fit_h }}vh / {{ page_h }}));
+    --u: min(1mm, calc({{ fit_w }}vw / {{ sheet_w }}), calc({{ fit_h }}vh / {{ sheet_h }}));
     --paper: #ffffff;
     --ink: #1f2328;
     --muted: #6b7280;
@@ -156,8 +169,8 @@ _TEMPLATE = """<!DOCTYPE html>
     font-family: "Segoe UI", "Helvetica Neue", Arial, "Noto Sans Hebrew", sans-serif;
     -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .page { position: relative; display: flex; flex-direction: column; overflow: hidden;
-    width: calc({{ page_w }} * var(--u)); height: calc({{ page_h }} * var(--u));
-    padding: calc(10 * var(--u)); margin: calc({{ page_gap }} * var(--u)) auto;
+    width: calc({{ sheet_w }} * var(--u)); height: calc({{ sheet_h }} * var(--u));
+    padding: calc({{ padding }} * var(--u)); margin: calc({{ page_gap }} * var(--u)) auto;
     background: var(--paper);
     box-shadow: 0 calc(1 * var(--u)) calc(6 * var(--u)) rgba(0, 0, 0, .35);
     break-after: page; page-break-after: always; break-inside: avoid; }
@@ -192,13 +205,16 @@ _TEMPLATE = """<!DOCTYPE html>
   .badge.good { background: #b7791f; }
   .badge.low { background: #c53030; }
   .cell.empty { border: calc(.4 * var(--u)) dashed #c9ced6; }
-  .folio { position: absolute; left: 0; right: 0; bottom: calc(3.2 * var(--u));
+  .folio { position: absolute; left: 0; right: 0; bottom: calc({{ 3.2 + bleed }} * var(--u));
     text-align: center; font-size: calc(2.6 * var(--u)); color: var(--muted); }
   .cover { align-items: center; justify-content: center; text-align: center; }
   .cover h1 { margin: 0; font-size: calc(15 * var(--u)); font-weight: 300; letter-spacing: .02em; }
   .cover .rule { width: calc(40 * var(--u)); height: calc(.5 * var(--u));
     margin: calc(8 * var(--u)) auto; background: var(--ink); }
   .cover p { margin: 0; font-size: calc(4.4 * var(--u)); color: var(--muted); }
+  .cover .photo { width: {{ (100 * cover_share[0]) | round(1) }}%;
+    height: {{ (100 * cover_share[1]) | round(1) }}%; object-fit: cover;
+    margin-bottom: calc(9 * var(--u)); }
   @media print {
     :root { --u: 1mm; }
     html, body { background: #fff; }
@@ -212,6 +228,8 @@ _TEMPLATE = """<!DOCTYPE html>
 <body>
 {% if cover %}
 <section class="page cover">
+  {% if cover.src %}<img class="photo" src="{{ cover.src }}" alt=""
+    style="object-position: {{ cover.position }};">{% endif %}
   <h1 dir="auto">{{ title }}</h1>
   <div class="rule"></div>
   <p dir="auto">{{ cover.subtitle }}</p>
@@ -239,6 +257,7 @@ _TEMPLATE = """<!DOCTYPE html>
 </body>
 </html>
 """
+)
 
 
 class HtmlAlbumExporter:
@@ -278,7 +297,7 @@ class HtmlAlbumExporter:
         if options.embed_images:
             source = self._embedded_source(root, options.max_edge_px)
         else:
-            source = self._linked_source(root, output_dir or root)
+            source = self._linked_source(root, output_dir or root, options.max_edge_px)
         return self._render(pages, photos_by_id, options, source, standalone=True)
 
     def render_preview(
@@ -383,7 +402,10 @@ class HtmlAlbumExporter:
         """
         page_w, page_h = options.page_size.dimensions_mm
         image_dir = folder / PORTABLE_IMAGE_DIR
+        # Only a folder we exported before may be cleaned up afterwards.
+        ours = is_exported_album(folder)
         image_dir.mkdir(parents=True, exist_ok=True)
+        (folder / EXPORT_MARKER).touch()
 
         # The largest size each photo needs over all places it appears.
         needed: dict[str, float] = {}
@@ -397,6 +419,12 @@ class HtmlAlbumExporter:
                 per_pixel = millimetres_per_pixel(photo, sizes[index], options.crop_to_fill)
                 needed[photo_id] = min(needed.get(photo_id, math.inf), per_pixel)
                 index += 1
+
+        cover = photos_by_id.get(options.cover_photo_id) if options.include_cover else None
+        if cover is not None:
+            cell = (page_w * _COVER_PHOTO_SHARE[0], page_h * _COVER_PHOTO_SHARE[1])
+            per_pixel = millimetres_per_pixel(cover, cell, crop=True)
+            needed[cover.photo_id] = min(needed.get(cover.photo_id, per_pixel), per_pixel)
 
         written: dict[str, str] = {}
         target_mm_per_pixel = _MM_PER_INCH / max(options.print_dpi, 1)
@@ -419,7 +447,21 @@ class HtmlAlbumExporter:
         document = self._render(pages, photos_by_id, options, source, standalone=True)
         target = folder / PORTABLE_HTML_NAME
         target.write_text(document, encoding="utf-8")
+        if ours:
+            self._remove_stale_images(image_dir, set(written.values()))
         return target
+
+    @staticmethod
+    def _remove_stale_images(image_dir: Path, current: set[str]) -> None:
+        """Delete images of an earlier export that are not in the album any more.
+
+        Otherwise a photo taken out of the album would still travel with the
+        folder. Only names this exporter writes are touched.
+        """
+        for path in image_dir.iterdir():
+            exported = _EXPORTED_IMAGE.fullmatch(path.name)
+            if exported and f"{PORTABLE_IMAGE_DIR}/{path.name}" not in current:
+                path.unlink(missing_ok=True)
 
     def _render(
         self,
@@ -448,11 +490,7 @@ class HtmlAlbumExporter:
                     "alt": photo.name,
                     # Keep people's heads in frame when the cell crops the photo.
                     "position": f"{photo.focal_x:.1f}% {photo.focal_y:.1f}%",
-                    "caption": (
-                        f"{format_date(photo.captured_at, options.language)} · {photo.name}"
-                        if options.captions
-                        else ""
-                    ),
+                    "caption": self._caption(photo, options),
                     "badge": "",
                     "level": "",
                 }
@@ -466,7 +504,7 @@ class HtmlAlbumExporter:
                     {
                         "src": "",
                         "alt": "",
-                        "position": "50.0% 50.0%",
+                        "position": _CENTER,
                         "caption": "",
                         "badge": "",
                         "level": "",
@@ -488,11 +526,20 @@ class HtmlAlbumExporter:
         cover = None
         if standalone and options.include_cover:
             cover = {"subtitle": self._cover_subtitle(used, options.language)}
+            picture = photos_by_id.get(options.cover_photo_id)
+            if picture is not None:
+                cover["src"] = image_source(picture)
+                cover["position"] = f"{picture.focal_x:.1f}% {picture.focal_y:.1f}%"
+        # The preview shows the page as it looks after trimming.
+        bleed = max(options.bleed_mm, 0) if standalone else 0
         return self._template.render(
             title=options.title,
             lang=options.language,
-            page_w=page_w,
-            page_h=page_h,
+            sheet_w=page_w + 2 * bleed,
+            sheet_h=page_h + 2 * bleed,
+            padding=_PAGE_PADDING_MM + bleed,
+            bleed=bleed,
+            cover_share=_COVER_PHOTO_SHARE,
             fit_w=(47 if options.spreads else 94) if standalone else 100,
             fit_h=10_000 if standalone else 100,
             page_gap=8 if standalone else 0,
@@ -501,6 +548,15 @@ class HtmlAlbumExporter:
             cover=cover,
             groups=self._group_pages(rendered_pages, options),
         )
+
+    @staticmethod
+    def _caption(photo: PhotoItem, options: ExportOptions) -> str:
+        """The user's own caption, else (when switched on) the date and file name."""
+        if photo.caption:
+            return photo.caption
+        if options.captions:
+            return f"{format_date(photo.captured_at, options.language)} · {photo.name}"
+        return ""
 
     @staticmethod
     def _group_pages(pages: list[dict[str, object]], options: ExportOptions) -> list[list[dict]]:
@@ -554,10 +610,13 @@ class HtmlAlbumExporter:
         return source
 
     @staticmethod
-    def _linked_source(root: Path, output_dir: Path) -> ImageSource:
+    def _linked_source(root: Path, output_dir: Path, max_edge_px: int) -> ImageSource:
         """Image source that links the original file by relative URL."""
+        embedded = HtmlAlbumExporter._embedded_source(root, max_edge_px)
 
         def source(photo: PhotoItem) -> str:
+            if Path(photo.name).suffix.lower() in _NOT_FOR_BROWSERS:
+                return embedded(photo)
             absolute = photo.absolute_path(root)
             try:
                 relative = os.path.relpath(absolute, output_dir)

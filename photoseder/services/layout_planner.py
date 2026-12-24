@@ -72,7 +72,7 @@ class SmartLayoutPlanner:
         Args:
             photos: Keepers to place, in the order they should appear.
             config: Supplies ``hero_threshold``.
-            max_photos_per_page: Upper bound per page, clamped to 1-4.
+            max_photos_per_page: Upper bound per page, clamped to 1-12.
             cluster: Chapter the photos belong to; its title is attached to
                 the first page as the chapter heading.
 
@@ -142,7 +142,7 @@ class SmartLayoutPlanner:
         """Pick the best template for the photos currently on one page.
 
         Args:
-            photos: Photos on the page (at most four are considered).
+            photos: Photos on the page.
 
         Returns:
             The template matching the photo count and orientations.

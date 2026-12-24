@@ -29,7 +29,7 @@ if _model is not None:
     datas.append((str(_model), "models"))
 hiddenimports = collect_submodules("photoseder")
 
-for package in ("streamlit", "cv2", "piexif", "jinja2", "altair", "pydeck"):
+for package in ("streamlit", "cv2", "piexif", "jinja2", "altair", "pydeck", "pi_heif"):
     try:
         d, b, h = collect_all(package)
     except Exception:

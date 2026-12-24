@@ -4,18 +4,19 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "photoseder"
-version = "1.0.0"
+version = "0.4.0.dev0"
 description = "100% local-first smart photo curation, folder organizer, EXIF tagger and photo album engine"
 readme = "README.md"
 requires-python = ">=3.12"
 license = { file = "LICENSE" }
 dependencies = [
     "opencv-python-headless>=4.8,<5",
-    "numpy>=1.26",
-    "Pillow>=10.0",
-    "piexif>=1.1.3",
-    "streamlit>=1.67",
-    "jinja2>=3.1",
+    "numpy>=1.26,<3",
+    "Pillow>=11.0,<14",
+    "piexif>=1.1.3,<2",
+    "pi-heif>=1.1,<2",
+    "streamlit>=1.69,<2",
+    "jinja2>=3.1.6,<4",
 ]
 
 [project.scripts]
@@ -23,9 +24,8 @@ photoseder = "photoseder.launcher:main"
 
 [project.optional-dependencies]
 dev = ["pytest>=8", "ruff>=0.5"]
-heic = ["pillow-heif>=0.16"]
-desktop = ["pywebview>=5.3"]
-build = ["pyinstaller>=6.10"]
+desktop = ["pywebview>=5.3,<7"]
+build = ["pyinstaller>=6.10,<7"]
 
 [tool.setuptools.packages.find]
 include = ["photoseder*"]

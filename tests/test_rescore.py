@@ -132,7 +132,9 @@ def test_state_without_version_fields_still_loads(library: Path) -> None:
     second = Pipeline(library)
     report = second.scan_and_analyze()
     # Assert
-    assert not report.reanalyzed_all and not report.full_scan
+    # No version means version 1, whose capture dates are out of date.
+    assert report.reanalyzed_all and not report.errors
+    assert set(second.state.photos) == set(first.state.photos)
 
 
 def test_a_different_face_detector_means_everything_is_measured_again(library: Path) -> None:

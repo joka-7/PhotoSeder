@@ -30,7 +30,8 @@ which also makes the tests importable.
 streamlit run photoseder/ui/app.py
 ```
 
-Run the last command from the repository root so `.streamlit/config.toml` is picked up. The app
+Run the last command from the repository root so `.streamlit/config.toml` is picked up (the
+`photoseder` command below works from anywhere). The app
 opens at `http://localhost:8501`. Paste a folder path in the sidebar and press **Open & scan**.
 
 ### Open it like a desktop program
@@ -52,13 +53,11 @@ installer. Each run uploads `PhotoSeder-Setup-*.exe` and a portable zip as artif
 pushing a `v*` tag publishes them as a release. The installer needs no administrator rights and
 adds a Start-menu entry and an optional desktop shortcut.
 
-Optional:
+HEIC/HEIF (iPhone) photos are supported out of the box.
 
-```bash
-pip install pillow-heif
-```
-
-adds HEIC/HEIF (iPhone) input.
+The Windows build installs exact, hash-checked versions from `packaging/requirements-windows.txt`;
+the command that regenerates it is at the top of that file. The installer is not code-signed, so
+Windows SmartScreen warns before running it.
 
 Run the tests with:
 
@@ -73,11 +72,10 @@ sidebar. Every setting has a help tooltip, and the **Guide** tab explains everyt
 
 | Tab | Function |
 |---|---|
-| Plan your album | Name the album and choose pages x photos per page; shows how many photos to keep, suggests which to add or drop (pinned photos are never dropped), pages per event, progress strip |
-| 1 · Scan & cull | Statistics (kept/rejected, wide/tall/square, scenery/portrait/group, stars, largest print size), filterable gallery, restore/reject, override type and stars |
-| 2 · Folders & names | Set aside rejects, sort by event or type, collect Best-Of, **rename files to `YYYY-MM-DD_HH-MM-SS`**, **limit the number of photos per folder**, **one subfolder per album page** (`Album_Pages/Page_NN`, files numbered in page order); move/copy/hard link, dry run, undo; write ratings and keywords to EXIF |
-| 3 · Album | One-click album or event-by-event; pages are laid out by quality, size and shape |
-| 4 · Edit pages & export | Per-page preview, layout switch, reorder/move/remove/add photos, export print-ready HTML (Hebrew or English) |
+| 1 · Scan & cull | Statistics, filterable gallery, restore/reject, **one-by-one review** with keys (1 keep, 2 reject, 3 undo, arrows), lenient/normal/strict presets, step-by-step undo |
+| 2 · Folders & names | Set aside rejects, sort by day, event, type or album page, collect Best-Of, rename by date or with a name and number; move/copy/hard link, preview, confirmation, undo; write ratings and keywords to EXIF or `.xmp` |
+| 3 · Album | Name and size the album, get help reaching that number of photos (pinned photos are never dropped), then build everything or one event at a time |
+| 4 · Edit & export | Drag photos into order, click a photo where the crop must stay, captions, cover photo, layouts; export **PDF**, a portable folder or a single HTML file |
 
 **Repeated photos.** Near-identical shots are grouped and only the best one is kept. By default only
 photos taken within the *burst window* are compared; *Find look-alikes even when taken far apart*
@@ -87,9 +85,15 @@ compares every photo with every other.
 (10x15, 13x18, A5, A4, A3, 50x70 at 150 DPI minimum) and a 0-1 *print score*. A photo with too low a
 score never gets a full album page.
 
-To get a PDF, open the exported HTML in a browser, print (Ctrl/Cmd + P), choose *Save as PDF*, set
-margins to *None* and enable *Background graphics*. The page size (A4 landscape or square) is set
-by the document.
+**PDF.** Printed by the Edge or Chrome already on the computer, one sheet per album page, with an
+optional 3 mm bleed. Sizes: A4 landscape or portrait, and 20, 21 or 30 cm square. Without such a
+browser, export the single HTML file and print it to PDF yourself.
+
+**Dates.** Taken from EXIF, else from Google Takeout's `.json` file next to the photo, else from a
+date in the file name (WhatsApp, phone cameras, screenshots), else from the file time.
+
+**Main folder and day folders.** Decisions made in one show up in the other at the next scan; for
+each photo the latest decision wins.
 
 ## Architecture
 
@@ -145,7 +149,8 @@ Stars: ≥0.85 → 5, ≥0.70 → 4, ≥0.55 → 3, ≥0.40 → 2, otherwise 1 (
 | `.photoseder_state.json` | Cached analysis, your manual decisions and the album |
 | `.photoseder_journal.json` | Undo journal; exists only while there is something to undo |
 | `.photoseder_cache/` | Thumbnails; safe to delete |
-| `PhotoSeder_Album.html` | Exported album (name is configurable) |
+| `PhotoSeder_Album.pdf` / `.html` | Exported album (name is configurable); a file PhotoSeder did not write is never replaced |
+| `PhotoSeder_Album_Portable/` | Exported album folder; skipped when scanning |
 
 ## Known limitations
 
@@ -159,7 +164,9 @@ Stars: ≥0.85 → 5, ≥0.70 → 4, ≥0.55 → 3, ≥0.40 → 2, otherwise 1 (
 - **Videos and RAW files** are moved only when **Include videos, RAW files and .xmp sidecars** is
   ticked in tab 2: same-name files follow their photo (and its new name); with *by day* / *by
   event*, other videos are filed by their timestamp (within 30 minutes of a keeper for events).
-- **EXIF tagging works for JPEG only**; other formats are skipped and counted.
+- **EXIF tagging works for JPEG only** and cannot be undone; other formats are skipped and counted.
+  A file whose EXIF cannot be rewritten without losing something is left as it is and reported.
+- **No people recognition.** Photos cannot be grouped by who is in them.
 - **Tag before hard-linking.** Tagging replaces the file atomically, which gives it a new identity
   on disk; hard links created earlier keep pointing at the untagged version.
 - **Events are split by time gap only** (default 3 hours, adjustable), so a party that runs past

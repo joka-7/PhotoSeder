@@ -23,7 +23,6 @@ EN: dict[str, str] = {
         "build an album. **Everything stays on this computer.**\n\n"
         "**To begin:** press **Choose a folder…** in the sidebar."
     ),
-    "folder": "Folder",
     "step1_t": "Scan & cull",
     "step1_d": "Blurry, badly lit and repeated photos are set aside. You can restore any of them.",
     "step2_t": "Folders & names",
@@ -59,16 +58,14 @@ EN: dict[str, str] = {
     "looking": "Looking for photos...",
     "analyzing": "Analyzing {done}/{total}: {name}",
     "scan_done": "Scan complete: {parts}.",
-    "scan_analyzed": "{n} analyzed",
-    "scan_cached": "{n} loaded from cache",
     "scan_moved": "{n} re-linked",
     "scan_removed": "{n} no longer on disk",
     "unreadable_flash": "{n} file(s) could not be read (see tab 1).",
     "unreadable_title": "{n} file(s) could not be read",
     "settings_title": "Settings",
     "settings_intro": (
-        "These control what counts as a bad or repeated photo. Change them and press "
-        "Apply; nothing is re-read from disk."
+        "These control what counts as a bad or repeated photo. Changes work at once; "
+        "nothing is re-read from disk."
     ),
     "quality_section": "Quality",
     "blur": "Blur sensitivity",
@@ -119,15 +116,6 @@ EN: dict[str, str] = {
         "A pause this long between two photos starts a new event. Events are used for the "
         "folders and for the album chapters."
     ),
-    "rescored": (
-        "Settings applied: {n} photos re-scored from saved measurements (no image was "
-        "re-read). {out} now rejected, {back} back among the keepers. Your manual "
-        "decisions were kept."
-    ),
-    "scan_fast": (
-        "Quick re-check: no image had to be read again, so all {n} photos were "
-        "re-evaluated from saved measurements."
-    ),
     "scan_reread": (
         "The saved measurements came from an older version or another face detector, "
         "so every image was read again."
@@ -146,7 +134,7 @@ EN: dict[str, str] = {
     "tab_cull": "1 · Scan & cull",
     "tab_organize": "2 · Folders & names",
     "tab_album": "3 · Album",
-    "tab_studio": "4 · Edit pages & export",
+    "tab_studio": "4 · Edit & export",
     "tab_guide": "Guide",
     # --------------------------------------------------------------- tab 1
     "cull_intro": (
@@ -261,7 +249,8 @@ EN: dict[str, str] = {
     # --------------------------------------------------------------- tab 2
     "org_intro": (
         "Turn the decisions into real folders on disk. **Always press Preview first** — it "
-        "shows exactly what would happen and changes nothing. Every action can be undone."
+        "shows exactly what would happen and changes nothing. Moving, copying and renaming can be "
+        "undone. Writing ratings into the files (at the bottom) cannot."
     ),
     "org_header": "Sort photos into folders",
     "strategy": "What to do",
@@ -424,14 +413,13 @@ EN: dict[str, str] = {
     "max_page_help": "Between 1 and 12. Pages with 4 or more photos use only snapshots of people or everyday scenes; other photos stay at 3. Fewer photos per page means bigger photos.",
     "chapter_breaks": "Start every event on a new page",
     "chapter_breaks_help": "Gives each event its own heading and begins it on a fresh page.",
-    "autopilot": "Build everything at once",
     "autopilot_text": (
-        "Lays out all {n} kept photos in one go. This replaces the current album. "
+        "Lays out all {n} kept photos in one go. "
         "Photos are placed by quality, size and shape: only high-scoring photos that can "
         "be printed large get a full page, and the best one leads each group of three."
     ),
     "autopilot_btn": "Build the whole album",
-    "album_built": "Album built: {n} page(s). Edit and export it in tab 4.",
+    "album_built": "Album built: {n}. Edit and export it in tab 4.",
     "wizard": "Build one event at a time",
     "wizard_text": "Build or rebuild a single event; the others are left alone.",
     "col_chapter": "Event (a day part)",
@@ -445,9 +433,9 @@ EN: dict[str, str] = {
     "build_this": "Build this event",
     "build_next": "Build next unbuilt",
     "clear_album": "Clear album",
-    "chapter_flash": "Event {name}: {n} page(s).",
+    "chapter_flash": "Event {name}: {n}.",
     "album_cleared": "Album cleared.",
-    "album_status": "The album has {n} page(s)",
+    "album_status": "The album has {n}",
     "album_all_placed": "; every kept photo is placed.",
     "album_unplaced": "; {n} kept photo(s) are not placed yet.",
     # --------------------------------------------------------------- tab 4
@@ -506,7 +494,6 @@ EN: dict[str, str] = {
     "rename_more": "And {n} more.",
     "rename_btn": "Rename",
     "rename_done": "{n} files renamed.",
-    "rename_undone": "The names were restored.",
     "spreads": "Show two pages together",
     "spreads_help": "Like an open book: two pages side by side on the screen. Printing is not affected.",
     "lone_first": "First page alone",
@@ -515,7 +502,7 @@ EN: dict[str, str] = {
     "fit_unit_day": "Whole days",
     "fit_unit_event": "Parts of a day",
     "event_col": "Part of a day",
-    "export_btn": "Export the album (HTML)",
+    "export_btn": "Single file (HTML)",
     "rendering": "Building the album...",
     "export_failed": "Export failed: {error}",
     "export_saved": "The album was saved to `{path}` ({mb} MB).",
@@ -526,7 +513,7 @@ EN: dict[str, str] = {
     "download_copy": "Download a copy",
     "print_dpi": "Print resolution (dpi)",
     "print_dpi_help": "300 for sharp prints, 150 for a smaller folder.",
-    "captions": "Captions under photos",
+    "captions": "Date and name on photos without a caption",
     "badges": "Quality badges",
     "badges_help": "Mark photos whose resolution is too low to print well.",
     "quality_excellent": "Excellent (300+ dpi)",
@@ -534,7 +521,7 @@ EN: dict[str, str] = {
     "quality_low": "Low (under 150 dpi)",
     "quality_low_list": "{n} photos may print soft",
     "quality_row": "Page {page}: {name} - {dpi} dpi",
-    "export_portable_btn": "Export portable folder",
+    "export_portable_btn": "Folder with album and photos",
     "export_portable_help": "A folder with album.html and an images folder; copy it anywhere.",
     "portable_saved": "The portable album folder was saved to `{path}`.",
     "err_only_keepers": "Only kept photos can be placed in the album.",
@@ -557,11 +544,12 @@ EN: dict[str, str] = {
     "size_square": "Square (210 x 210 mm)",
     # --------------------------------------------------------------- guide
     # ---------------------------------------------------------------- plan
-    "tab_plan": "Plan your album",
-    "tab_fit": "Pick how many",
-    "plan_summary": "{pages} pages x {per} photos = {needed} photos needed. Kept so far: {kept}.",
-    "plan_next_fit": 'Next: the "Pick how many" tab helps you reach that number.',
-    "fit_needs_plan": "First set the album size in the previous tab.",
+    "plan_header": "1 · Name and size",
+    "fit_header": "2 · How many photos to pick",
+    "build_header": "3 · Build the pages",
+    "plan_summary": "{pages} x {per} photos = {needed} photos needed. Kept so far: {kept}.",
+    "plan_next_fit": "Next: the section below helps you reach that number.",
+    "fit_needs_plan": "First set the album size above.",
     "fit_mode": "How do you want to choose?",
     "fit_mode_days": "By days",
     "fit_mode_quality": "By photo quality",
@@ -588,32 +576,27 @@ EN: dict[str, str] = {
     "fit_more": "Show more ({n} left)",
     "plan_per_page": "Photos per page",
     "plan_save": "Save the plan",
-    "plan_saved": "The plan was saved: {pages} pages, about {per} photos on each.",
-    "plan_needed": "Photos needed",
-    "plan_kept": "Kept now",
-    "plan_pages_now": "Pages they would fill",
+    "plan_saved": "The plan was saved: {pages}, about {per} photos on each.",
     "plan_none": "No plan yet. Choose the size above and save it.",
     "fit_short": "{n} photos short. Bring back the best of the rejected ones, or keep more by hand.",
     "fit_fit": "The number of kept photos fits your plan.",
     "fit_over": "{n} photos too many. Drop the weakest ones, or add pages to the plan.",
     "fit_add_btn": "Bring back the {n} best photos",
     "fit_remove_btn": "Drop the {n} weakest photos",
-    "fit_preview": "These photos would change:",
     "fit_done": "{n} photos were changed to match the plan.",
     "fit_undo": "Undo that change",
     "fit_undone": "Back to the automatic choice for {n} photos.",
     "fit_note": "A photo you kept by hand is pinned: it is never dropped automatically.",
-    "goal_banner": "Plan: {kept} of {target} photos kept ({pages} pages, {per} per page).",
-    "progress_title": "Your progress",
+    "goal_banner": "Plan: {kept} of {target} photos kept ({pages}, {per} per page).",
     "prog_scan": "Scanned",
     "prog_name": "Named",
     "prog_plan": "Planned",
     "prog_fit": "Count fits",
     "prog_album": "Album built",
     "prog_export": "Exported",
-    "next_name": "Next: give the album a name in the Plan tab.",
-    "next_plan": "Next: choose the number of pages and photos per page in the Plan tab.",
-    "next_fit": "Next: adjust the kept photos to your plan (Plan tab or the cull tab).",
+    "next_name": "Next: give the album a name in tab 3.",
+    "next_plan": "Next: choose the number of pages and photos per page in tab 3.",
+    "next_fit": "Next: match the number of kept photos to your plan, in tab 3.",
     "next_album": "Next: build the album in tab 3.",
     "next_export": "Next: export the album in tab 4.",
     "next_done": "All steps are done. You can still change anything.",
@@ -648,6 +631,66 @@ EN: dict[str, str] = {
     "gp_open_takeout": "Download everything (Google Takeout)",
     "gp_open_photos": "Open Google Photos",
     "gp_copy": "If a button does nothing, copy the address:",
+    # ------------------------------------------- choices, windows, export
+    "page_one": "one page",
+    "page_many": "{n} pages",
+    "cancel": "Cancel",
+    "action_failed": "It did not work: {error}",
+    "save_failed": "Your choices could not be saved: {error}. Check that the disk is not full and the folder is not read-only. They are kept as long as this window is open, and the next change tries again.",
+    "reloaded": "This folder was changed in another window. Its latest choices were loaded.",
+    "scan_synced": "{n} choices were taken over from the main folder or the day folders.",
+    "undo_edit": "Undo last choice",
+    "undo_edit_help": "Takes back the last keep, reject or album edit, step by step. Files on disk are not touched.",
+    "edit_undone": "The last change was undone.",
+    "strictness": "How strict to be",
+    "strictness_help": "Lenient keeps more photos, strict rejects more. The exact numbers are under Advanced settings.",
+    "strict_lenient": "Lenient",
+    "strict_normal": "Normal",
+    "strict_strict": "Strict",
+    "strict_custom": "My own",
+    "advanced": "Advanced settings",
+    "few_kept": "Only {kept} of {total} photos were kept.",
+    "few_kept_reason": "The most common reason: {problem} ({n}).",
+    "few_kept_btn": "Be less strict",
+    "few_kept_manual": "The setting is already lenient. You can restore photos one by one, or lower the numbers under Advanced settings.",
+    "review_btn": "One by one",
+    "review_help": "A large photo at a time. Keys: 1 keep, 2 reject, 3 undo, arrows to move. Goes over the photos that match the filters.",
+    "review_title": "One by one",
+    "review_progress": "Photo {i} of {n}",
+    "review_keep": "Keep",
+    "review_reject": "Reject",
+    "review_undo": "Undo",
+    "review_back": "Previous",
+    "review_forward": "Next",
+    "review_end": "That was the last photo. You can close this window.",
+    "confirm_move": "{n} files will be moved or renamed on your disk. You can undo it afterwards.",
+    "confirm_copy": "{n} files will be copied. The originals stay. You can undo it afterwards.",
+    "confirm_hardlink": "{n} hard links will be made. The originals stay. You can undo it afterwards.",
+    "confirm_rename": "{n} files will be renamed on your disk. You can undo it afterwards.",
+    "confirm_exif": "Stars and tags will be written into the JPEG files among your {n} photos. **This cannot be undone.** The pictures themselves do not change.",
+    "confirm_rebuild": 'The album already has {n}. Building it again replaces them, including changes you made by hand. "Undo last choice" brings them back.',
+    "rebuild_btn": "Build again",
+    "prog_cull": "Photos picked",
+    "next_cull": "Next: keep some photos in tab 1.",
+    "arrange_help": "Drag a photo to change the order. Click a photo on the spot that must stay visible when it is cropped.",
+    "caption_field": "Caption (printed on the photo)",
+    "photo_menu": "More",
+    "cover_set": "Use on the cover",
+    "cover_unset": "Take off the cover",
+    "focus_auto": "Automatic crop",
+    "cover_help": "The title and dates. Choose a cover photo under More, next to a photo above.",
+    "bleed": "Add 3 mm for trimming",
+    "bleed_help": "For print shops that ask for bleed: every page is 3 mm larger on each side.",
+    "missing_files": "{n} photos in the album are no longer on the disk. They will be empty frames.",
+    "missing_list": "Which ones",
+    "export_pdf_btn": "Export PDF",
+    "export_pdf_help": "One page per album page, ready for printing. Made by the Edge or Chrome on this computer. Your photos are not sent anywhere.",
+    "export_html_help": "One file that opens in any browser.",
+    "pdf_saved": "The PDF was saved to `{path}`.",
+    "pdf_no_browser": "Making a PDF needs Edge or Chrome, and neither was found. Export a single file instead, open it in your browser and print it to PDF.",
+    "size_a4_portrait": "A4 portrait (210 x 297 mm)",
+    "size_square_20": "Square (200 x 200 mm)",
+    "size_square_30": "Square (300 x 300 mm)",
     "guide_title": "Guide",
     "guide": """
 ### The idea
@@ -664,14 +707,15 @@ sidebar: open one day at a time, scan and cull it, organize it, and press *Next*
 
 ### Planning an album
 
-Start in the **Plan your album** tab: name the album, choose how many pages it has and how many photos
+Start at the top of tab 3 (**Album**): name the album, choose how many pages it has and how many photos
 go on each page. PhotoSeder shows how many photos you need and how many you have kept, and can bring
 back the best rejected photos or drop the weakest ones. Press **Pin** on a photo you must keep.
 When the album is built, *Sort into folders by album page* gives every page its own folder.
 
 ### The four steps
 
-**1 · Scan & cull.** The scan measures each photo. Then you see numbers and a gallery. Use the
+**1 · Scan & cull.** The scan measures each photo. Then you see numbers and a gallery.
+**One by one** shows a large photo at a time: 1 keeps, 2 rejects, 3 undoes, the arrows move. Use the
 filters to look at rejected photos and restore the ones that were rejected by mistake.
 
 **2 · Folders & names.** Moves, copies or renames files on disk. Always start with *Preview*.
@@ -679,7 +723,8 @@ filters to look at rejected photos and restore the ones that were rejected by mi
 
 **3 · Album.** Builds album pages from the kept photos. Optional.
 
-**4 · Edit pages & export.** Adjust pages and export a printable file.
+**4 · Edit pages & export.** Drag photos into order, click a photo where the crop must stay, write captions,
+choose a cover photo, and export a PDF.
 
 ### What each photo is measured on
 
@@ -723,7 +768,7 @@ quality and size is the big one.
 
 ### Events
 
-A pause between photos (3 hours by default, or a new day) starts a new **event**. Events become folders such
+A pause between photos (3 hours by default; midnight alone does not split an event) starts a new **event**. Events become folders such
 as `2026-10-15_Morning`, and chapters in the album.
 
 ### The settings in the sidebar
@@ -738,6 +783,11 @@ as `2026-10-15_Morning`, and chapters in the album.
 - **Find look-alikes even when taken far apart** — compare all photos, not just neighbours in time.
 - **New event after a gap** — the pause that starts a new event.
 
+### When was a photo taken?
+
+The date comes from the photo itself. If it holds none (WhatsApp removes it), PhotoSeder looks at the file
+Google Takeout saves next to the photo, then at a date in the file name, and only then at the date of the file.
+
 ### Folder options (tab 2)
 
 - **Limit per folder** — a folder gets at most N photos, the best ones. The rest stay where they are.
@@ -751,14 +801,16 @@ as `2026-10-15_Morning`, and chapters in the album.
 - `.photoseder_state.json` — your decisions and the cached results.
 - `.photoseder_journal.json` — the undo list (only while there is something to undo).
 - `.photoseder_cache` — small previews. Safe to delete.
-- The exported album `.html`.
+- The exported album: `.pdf`, `.html`, or the folder `PhotoSeder_Album_Portable`.
+  Exported folders are left out when the photos are scanned.
 
 ### Good to know
 
 - Folder names on disk and the EXIF keywords are in English in both languages, so a library works the
   same either way.
 - EXIF writing is for JPEG only.
-- Undo before you rename or move the main folder itself.
+- Undo keeps working after you move or rename the main folder itself.
+- Writing ratings into the files (EXIF) cannot be undone. The picture itself is never changed.
 """,
 }
 
@@ -771,7 +823,6 @@ HE: dict[str, str] = {
         "**הכול נשאר על המחשב.**\n\n"
         "**בשביל להתחיל:** לוחצים בסרגל הצד על **בחירת תיקייה…**"
     ),
-    "folder": "תיקייה",
     "step1_t": "סריקה וניפוי",
     "step1_d": "תמונות מטושטשות, חשוכות וחוזרות מופרדות הצידה. אפשר להחזיר כל אחת מהן.",
     "step2_t": "תיקיות ושמות",
@@ -806,15 +857,13 @@ HE: dict[str, str] = {
     "looking": "מחפש תמונות...",
     "analyzing": "מנתח {done}/{total}: {name}",
     "scan_done": "הסריקה הסתיימה: {parts}.",
-    "scan_analyzed": "{n} נותחו",
-    "scan_cached": "{n} נטענו מהזיכרון",
     "scan_moved": "{n} חוברו מחדש",
     "scan_removed": "{n} כבר לא קיימות בתיקייה",
     "unreadable_flash": "{n} קבצים לא ניתנים לקריאה (ראו לשונית 1).",
     "unreadable_title": "{n} קבצים לא ניתנים לקריאה",
     "settings_title": "הגדרות",
     "settings_intro": (
-        "ההגדרות האלה קובעות מה נחשב לתמונה גרועה או חוזרת. משנים, לוחצים על החלה, "
+        "ההגדרות האלה קובעות מה נחשב לתמונה גרועה או חוזרת. כל שינוי פועל מיד, "
         "ושום דבר לא נקרא מחדש מהדיסק."
     ),
     "quality_section": "איכות",
@@ -860,14 +909,6 @@ HE: dict[str, str] = {
     "gap_help": (
         "הפסקה כזו בין שתי תמונות פותחת אירוע חדש. אירועים משמשים לתיקיות ולפרקים באלבום."
     ),
-    "rescored": (
-        "ההגדרות הוחלו: {n} תמונות חושבו מחדש מתוך מדידות שנשמרו (בלי לקרוא שוב אף תמונה). "
-        "{out} נפסלו עכשיו, {back} חזרו לנבחרות. ההחלטות הידניות שלכם נשמרו."
-    ),
-    "scan_fast": (
-        "בדיקה מהירה: לא היה צורך לקרוא תמונות מחדש, אז כל {n} התמונות נבדקו שוב "
-        "מתוך מדידות שמורות."
-    ),
     "scan_reread": "המדידות השמורות הגיעו מגרסה ישנה או ממזהה פנים אחר, ולכן כל התמונות נקראו מחדש.",
     "detector_YuNet": "זיהוי פנים: YuNet (מדויק).",
     "detector_Haar": (
@@ -883,7 +924,7 @@ HE: dict[str, str] = {
     "tab_cull": "1 · סריקה וניפוי",
     "tab_organize": "2 · תיקיות ושמות",
     "tab_album": "3 · אלבום",
-    "tab_studio": "4 · עריכת עמודים וייצוא",
+    "tab_studio": "4 · עריכה וייצוא",
     "tab_guide": "הסבר",
     # --------------------------------------------------------------- tab 1
     "cull_intro": (
@@ -997,7 +1038,8 @@ HE: dict[str, str] = {
     # --------------------------------------------------------------- tab 2
     "org_intro": (
         "כאן הופכים את ההחלטות לתיקיות אמיתיות בדיסק. **תמיד לחצו קודם על תצוגה מקדימה** — "
-        "היא מראה בדיוק מה יקרה ולא משנה כלום. כל פעולה אפשר לבטל."
+        "היא מראה בדיוק מה יקרה ולא משנה כלום. העברה, העתקה ושינוי שם אפשר "
+        "לבטל. כתיבת דירוג לתוך הקבצים (בתחתית הלשונית) אי אפשר לבטל."
     ),
     "org_header": "מיון תמונות לתיקיות",
     "strategy": "מה לעשות",
@@ -1148,14 +1190,13 @@ HE: dict[str, str] = {
     "max_page_help": "בין 1 ל־12. עמודים עם 4 תמונות או יותר מורכבים רק מצילומי אנשים וחיי יום־יום; שאר התמונות נשארות עד 3. פחות תמונות בעמוד = תמונות גדולות יותר.",
     "chapter_breaks": "כל אירוע מתחיל בעמוד חדש",
     "chapter_breaks_help": "נותן לכל אירוע כותרת משלו ומתחיל אותו בעמוד חדש.",
-    "autopilot": "לבנות הכול בבת אחת",
     "autopilot_text": (
-        "מסדר את כל {n} התמונות שנבחרו בבת אחת. זה מחליף את האלבום הנוכחי. "
+        "מסדר את כל {n} התמונות שנבחרו בבת אחת. "
         "התמונות ממוקמות לפי איכות, גודל וצורה: רק תמונות עם ציון גבוה שאפשר להדפיס "
         "בגדול מקבלות עמוד שלם, ובכל שלישייה הטובה ביותר היא הגדולה."
     ),
     "autopilot_btn": "לבנות את כל האלבום",
-    "album_built": "האלבום נבנה: {n} עמודים. עורכים ומייצאים אותו בלשונית 4.",
+    "album_built": "האלבום נבנה: {n}. עורכים ומייצאים אותו בלשונית 4.",
     "wizard": "לבנות אירוע אחד בכל פעם",
     "wizard_text": "בונה או בונה מחדש אירוע אחד; השאר לא נוגעים בהם.",
     "col_chapter": "אירוע (חלק מיום)",
@@ -1169,9 +1210,9 @@ HE: dict[str, str] = {
     "build_this": "לבנות את האירוע הזה",
     "build_next": "לבנות את הבא שלא נבנה",
     "clear_album": "ניקוי האלבום",
-    "chapter_flash": "אירוע {name}: {n} עמודים.",
+    "chapter_flash": "אירוע {name}: {n}.",
     "album_cleared": "האלבום נוקה.",
-    "album_status": "באלבום יש {n} עמודים",
+    "album_status": "באלבום יש {n}",
     "album_all_placed": "; כל התמונות שנבחרו ממוקמות.",
     "album_unplaced": "; {n} תמונות שנבחרו עדיין לא ממוקמות.",
     # --------------------------------------------------------------- tab 4
@@ -1230,7 +1271,6 @@ HE: dict[str, str] = {
     "rename_more": "ועוד {n}.",
     "rename_btn": "לשנות שמות",
     "rename_done": "שונו שמות של {n} קבצים.",
-    "rename_undone": "השמות הוחזרו.",
     "spreads": "להציג שני עמודים יחד",
     "spreads_help": "כמו ספר פתוח: שני עמודים זה ליד זה במסך. ההדפסה לא משתנה.",
     "lone_first": "העמוד הראשון לבד",
@@ -1239,7 +1279,7 @@ HE: dict[str, str] = {
     "fit_unit_day": "ימים שלמים",
     "fit_unit_event": "חלקי יום",
     "event_col": "חלק מהיום",
-    "export_btn": "ייצוא האלבום (HTML)",
+    "export_btn": "קובץ אחד (HTML)",
     "rendering": "בונה את האלבום...",
     "export_failed": "הייצוא נכשל: {error}",
     "export_saved": "האלבום נשמר ב־`{path}` ({mb} מ״ב).",
@@ -1250,7 +1290,7 @@ HE: dict[str, str] = {
     "download_copy": "הורדת עותק",
     "print_dpi": "רזולוציית הדפסה (dpi)",
     "print_dpi_help": "300 להדפסה חדה, 150 לתיקייה קטנה יותר.",
-    "captions": "כיתובים מתחת לתמונות",
+    "captions": "תאריך ושם על תמונות בלי כיתוב",
     "badges": "סימוני איכות",
     "badges_help": "מסמן תמונות שהרזולוציה שלהן נמוכה מדי להדפסה טובה.",
     "quality_excellent": "מצוין (300+ dpi)",
@@ -1258,7 +1298,7 @@ HE: dict[str, str] = {
     "quality_low": "נמוך (מתחת ל-150 dpi)",
     "quality_low_list": "{n} תמונות עלולות לצאת מטושטשות",
     "quality_row": "עמוד {page}: {name} - {dpi} dpi",
-    "export_portable_btn": "ייצוא תיקייה ניידת",
+    "export_portable_btn": "תיקייה עם אלבום ותמונות",
     "export_portable_help": "תיקייה עם קובץ האלבום ותיקיית תמונות; אפשר להעתיק לכל מקום.",
     "portable_saved": "תיקיית האלבום הנייד נשמרה ב־`{path}`.",
     "err_only_keepers": "אפשר לשים באלבום רק תמונות שנבחרו.",
@@ -1281,11 +1321,12 @@ HE: dict[str, str] = {
     "size_square": "מרובע (210 x 210 מ״מ)",
     # --------------------------------------------------------------- guide
     # ---------------------------------------------------------------- plan
-    "tab_plan": "תכנון האלבום",
-    "tab_fit": "כמה תמונות לבחור",
-    "plan_summary": "{pages} עמודים × {per} תמונות = {needed} תמונות. נשארו עד עכשיו: {kept}.",
-    "plan_next_fit": 'הצעד הבא: בלשונית "כמה תמונות לבחור" מגיעים למספר הזה.',
-    "fit_needs_plan": "קודם קובעים את גודל האלבום בלשונית הקודמת.",
+    "plan_header": "א · שם וגודל",
+    "fit_header": "ב · כמה תמונות לבחור",
+    "build_header": "ג · בניית העמודים",
+    "plan_summary": "{pages} × {per} תמונות = {needed} תמונות. נשארו עד עכשיו: {kept}.",
+    "plan_next_fit": "הצעד הבא: החלק הבא כאן למטה עוזר להגיע למספר הזה.",
+    "fit_needs_plan": "קודם קובעים את גודל האלבום למעלה.",
     "fit_mode": "איך רוצים לבחור?",
     "fit_mode_days": "לפי ימים",
     "fit_mode_quality": "לפי איכות התמונות",
@@ -1312,32 +1353,27 @@ HE: dict[str, str] = {
     "fit_more": "עוד ({n} נשארו)",
     "plan_per_page": "תמונות בעמוד",
     "plan_save": "שמירת התכנון",
-    "plan_saved": "התכנון נשמר: {pages} עמודים, בערך {per} תמונות בכל אחד.",
-    "plan_needed": "תמונות שצריך",
-    "plan_kept": "נשארו עכשיו",
-    "plan_pages_now": "עמודים שהן ימלאו",
+    "plan_saved": "התכנון נשמר: {pages}, בערך {per} תמונות בכל אחד.",
     "plan_none": "עוד אין תכנון. בחרו למעלה את הגודל ושמרו.",
     "fit_short": "חסרות {n} תמונות. אפשר להחזיר את הטובות מבין הדחויות, או לבחור עוד ידנית.",
     "fit_fit": "מספר התמונות שנשארו מתאים לתכנון.",
     "fit_over": "יש {n} תמונות יותר מדי. אפשר להוריד את החלשות, או להוסיף עמודים לתכנון.",
     "fit_add_btn": "החזרת {n} התמונות הטובות ביותר",
     "fit_remove_btn": "הורדת {n} התמונות החלשות ביותר",
-    "fit_preview": "התמונות האלה ישתנו:",
     "fit_done": "{n} תמונות שונו כדי להתאים לתכנון.",
     "fit_undo": "ביטול השינוי",
     "fit_undone": "{n} תמונות חזרו לבחירה האוטומטית.",
     "fit_note": "תמונה ששמרתם ידנית נעולה: היא לא תיפול אוטומטית.",
-    "goal_banner": "תכנון: נשארו {kept} מתוך {target} תמונות ({pages} עמודים, {per} בעמוד).",
-    "progress_title": "ההתקדמות שלכם",
+    "goal_banner": "תכנון: נשארו {kept} מתוך {target} תמונות ({pages}, {per} בעמוד).",
     "prog_scan": "נסרק",
     "prog_name": "יש שם",
     "prog_plan": "יש תכנון",
     "prog_fit": "הכמות מתאימה",
     "prog_album": "האלבום נבנה",
     "prog_export": "יוצא",
-    "next_name": "הצעד הבא: לתת שם לאלבום בלשונית התכנון.",
-    "next_plan": "הצעד הבא: לבחור בלשונית התכנון כמה עמודים וכמה תמונות בעמוד.",
-    "next_fit": "הצעד הבא: להתאים את התמונות שנשארו לתכנון (בלשונית התכנון או בניפוי).",
+    "next_name": "הצעד הבא: לתת שם לאלבום בלשונית 3.",
+    "next_plan": "הצעד הבא: לבחור בלשונית 3 כמה עמודים וכמה תמונות בעמוד.",
+    "next_fit": "הצעד הבא: להתאים את מספר התמונות שנשארו לתכנון, בלשונית 3.",
     "next_album": "הצעד הבא: לבנות את האלבום בלשונית 3.",
     "next_export": "הצעד הבא: לייצא את האלבום בלשונית 4.",
     "next_done": "כל השלבים הושלמו. אפשר עדיין לשנות הכול.",
@@ -1372,6 +1408,66 @@ HE: dict[str, str] = {
     "gp_open_takeout": "הורדת הכול (Google Takeout)",
     "gp_open_photos": "פתיחת גוגל תמונות",
     "gp_copy": "אם כפתור לא עושה כלום, מעתיקים את הכתובת:",
+    # ------------------------------------------- choices, windows, export
+    "page_one": "עמוד אחד",
+    "page_many": "{n} עמודים",
+    "cancel": "ביטול",
+    "action_failed": "הפעולה לא הצליחה: {error}",
+    "save_failed": "הבחירות שלכם לא נשמרו: {error}. בדקו שהדיסק לא מלא ושמותר לכתוב בתיקייה. הן נשמרות כל עוד החלון פתוח, והשינוי הבא ינסה שוב.",
+    "reloaded": "התיקייה הזאת שונתה בחלון אחר. נטענו הבחירות האחרונות משם.",
+    "scan_synced": "{n} בחירות הובאו מהתיקייה הראשית או מתיקיות הימים.",
+    "undo_edit": "ביטול הבחירה האחרונה",
+    "undo_edit_help": "מחזיר צעד אחרי צעד את הבחירה, הפסילה או עריכת האלבום האחרונה. לא נוגע בקבצים.",
+    "edit_undone": "השינוי האחרון בוטל.",
+    "strictness": "כמה להחמיר",
+    "strictness_help": "מקל משאיר יותר תמונות, מחמיר פוסל יותר. המספרים המדויקים נמצאים בהגדרות המתקדמות.",
+    "strict_lenient": "מקל",
+    "strict_normal": "רגיל",
+    "strict_strict": "מחמיר",
+    "strict_custom": "מותאם",
+    "advanced": "הגדרות מתקדמות",
+    "few_kept": "נשארו רק {kept} מתוך {total} תמונות.",
+    "few_kept_reason": "הסיבה הנפוצה: {problem} ({n}).",
+    "few_kept_btn": "להחמיר פחות",
+    "few_kept_manual": "ההגדרה כבר מקלה. אפשר להחזיר תמונות אחת אחת, או להוריד את המספרים בהגדרות המתקדמות.",
+    "review_btn": "אחת אחת",
+    "review_help": "תמונה גדולה בכל פעם. מקשים: 1 להשאיר, 2 לפסול, 3 לבטל, חצים לדפדוף. עובר על התמונות שמתאימות לסינון.",
+    "review_title": "אחת אחת",
+    "review_progress": "תמונה {i} מתוך {n}",
+    "review_keep": "להשאיר",
+    "review_reject": "לפסול",
+    "review_undo": "ביטול",
+    "review_back": "הקודמת",
+    "review_forward": "הבאה",
+    "review_end": "זו הייתה התמונה האחרונה. אפשר לסגור את החלון.",
+    "confirm_move": "{n} קבצים יועברו או ישנו שם בדיסק. אפשר לבטל אחר כך.",
+    "confirm_copy": "{n} קבצים יועתקו. המקור נשאר במקומו. אפשר לבטל אחר כך.",
+    "confirm_hardlink": "ייווצרו {n} קישורים קשיחים. המקור נשאר במקומו. אפשר לבטל אחר כך.",
+    "confirm_rename": "{n} קבצים ישנו שם בדיסק. אפשר לבטל אחר כך.",
+    "confirm_exif": "הכוכבים והתגיות ייכתבו לתוך קובצי ה־JPEG מבין {n} התמונות. **את זה אי אפשר לבטל.** התמונות עצמן לא משתנות.",
+    "confirm_rebuild": 'באלבום כבר יש {n}. בנייה מחדש מחליפה אותם, כולל שינויים שעשיתם ידנית. "ביטול הבחירה האחרונה" מחזיר אותם.',
+    "rebuild_btn": "לבנות מחדש",
+    "prog_cull": "נבחרו תמונות",
+    "next_cull": "הצעד הבא: להשאיר תמונות בלשונית 1.",
+    "arrange_help": "גוררים תמונה כדי לשנות את הסדר. לוחצים על תמונה בנקודה שחייבת להישאר כשחותכים אותה.",
+    "caption_field": "כיתוב (מודפס על התמונה)",
+    "photo_menu": "עוד",
+    "cover_set": "לשים בשער",
+    "cover_unset": "להוריד מהשער",
+    "focus_auto": "חיתוך אוטומטי",
+    "cover_help": 'הכותרת והתאריכים. תמונת שער בוחרים בתפריט "עוד" ליד תמונה למעלה.',
+    "bleed": "להוסיף 3 מ״מ לחיתוך",
+    "bleed_help": "לבתי דפוס שמבקשים שוליים לחיתוך: כל עמוד גדול ב־3 מ״מ מכל צד.",
+    "missing_files": "{n} תמונות מהאלבום כבר לא נמצאות בדיסק. הן יופיעו כמסגרות ריקות.",
+    "missing_list": "אילו",
+    "export_pdf_btn": "ייצוא PDF",
+    "export_pdf_help": "עמוד לכל עמוד באלבום, מוכן להדפסה. נוצר בעזרת הדפדפן שבמחשב. התמונות לא נשלחות לשום מקום.",
+    "export_html_help": "קובץ אחד שנפתח בכל דפדפן.",
+    "pdf_saved": "ה־PDF נשמר ב־`{path}`.",
+    "pdf_no_browser": "ליצירת PDF צריך את הדפדפן אדג׳ או כרום, והם לא נמצאו. אפשר לייצא קובץ אחד, לפתוח אותו בדפדפן ולהדפיס ל־PDF.",
+    "size_a4_portrait": "A4 לאורך (210 x 297 מ״מ)",
+    "size_square_20": "מרובע (200 x 200 מ״מ)",
+    "size_square_30": "מרובע (300 x 300 מ״מ)",
     "guide_title": "הסבר",
     "guide": """
 ### הרעיון
@@ -1388,14 +1484,15 @@ HE: dict[str, str] = {
 
 ### תכנון אלבום
 
-מתחילים בלשונית **תכנון האלבום**: נותנים שם, ובוחרים כמה עמודים יהיו וכמה תמונות בכל עמוד.
+מתחילים בראש לשונית 3 (**אלבום**): נותנים שם, ובוחרים כמה עמודים יהיו וכמה תמונות בכל עמוד.
 PhotoSeder מראה כמה תמונות צריך וכמה נשארו, ויכול להחזיר את הטובות מבין הדחויות או להוריד את
 החלשות. תמונה שחייבת להישאר אפשר לנעול בלחיצה על **נעילה**. אחרי שהאלבום נבנה, המיון
 *לתיקיות לפי עמוד באלבום* נותן לכל עמוד תיקייה משלו.
 
 ### ארבעת השלבים
 
-**1 · סריקה וניפוי.** הסריקה מודדת כל תמונה. אחר כך רואים מספרים וגלריה. בעזרת
+**1 · סריקה וניפוי.** הסריקה מודדת כל תמונה. אחר כך רואים מספרים וגלריה.
+**אחת אחת** מציג תמונה גדולה בכל פעם: 1 משאיר, 2 פוסל, 3 מבטל, והחצים מדפדפים. בעזרת
 הסינון אפשר לראות את התמונות שנפסלו ולהחזיר את אלה שנפסלו בטעות.
 
 **2 · תיקיות ושמות.** מעביר, מעתיק או משנה שם לקבצים בדיסק. תמיד מתחילים בתצוגה
@@ -1403,7 +1500,8 @@ PhotoSeder מראה כמה תמונות צריך וכמה נשארו, ויכול
 
 **3 · אלבום.** בונה עמודי אלבום מהתמונות שנבחרו. לא חובה.
 
-**4 · עריכת עמודים וייצוא.** מתקנים עמודים ומייצאים קובץ להדפסה.
+**4 · עריכת עמודים וייצוא.** גוררים תמונות לסדר הרצוי, לוחצים על תמונה במקום שהחיתוך חייב לשמור,
+כותבים כיתובים, בוחרים תמונת שער ומייצאים PDF.
 
 ### במה נמדדת כל תמונה
 
@@ -1444,7 +1542,7 @@ PhotoSeder מראה כמה תמונות צריך וכמה נשארו, ויכול
 
 ### אירועים
 
-הפסקה בין תמונות (ברירת מחדל 3 שעות, או יום חדש) פותחת **אירוע** חדש. אירועים הופכים לתיקיות
+הפסקה בין תמונות (ברירת מחדל 3 שעות; חצות לבדה לא מפצלת אירוע) פותחת **אירוע** חדש. אירועים הופכים לתיקיות
 כמו `2026-10-15_Morning` ולפרקים באלבום.
 
 ### ההגדרות בסרגל הצד
@@ -1459,6 +1557,11 @@ PhotoSeder מראה כמה תמונות צריך וכמה נשארו, ויכול
 - **חיפוש תמונות דומות גם אם צולמו בזמנים רחוקים** — משווה את כל התמונות, לא רק שכנות בזמן.
 - **אירוע חדש אחרי הפסקה** — ההפסקה שפותחת אירוע חדש.
 
+### מתי התמונה צולמה?
+
+התאריך נלקח מהתמונה עצמה. אם אין בה תאריך (ווטסאפ מוחק אותו), PhotoSeder מחפש בקובץ ש־Google Takeout שומר
+ליד התמונה, אחר כך תאריך בשם הקובץ, ורק בסוף משתמש בתאריך של הקובץ.
+
 ### אפשרויות התיקיות (לשונית 2)
 
 - **הגבלה לכל תיקייה** — בתיקייה יהיו לכל היותר N תמונות, הטובות ביותר. השאר נשארות במקומן.
@@ -1472,13 +1575,15 @@ PhotoSeder מראה כמה תמונות צריך וכמה נשארו, ויכול
 - `.photoseder_state.json` — ההחלטות שלכם והתוצאות שנשמרו.
 - `.photoseder_journal.json` — רשימת הביטול (רק כשיש מה לבטל).
 - `.photoseder_cache` — תצוגות קטנות. אפשר למחוק.
-- האלבום המיוצא בקובץ `.html`.
+- האלבום המיוצא: `.pdf`, `.html`, או התיקייה `PhotoSeder_Album_Portable`.
+  בסריקה מדלגים על תיקיות של אלבום מיוצא.
 
 ### טוב לדעת
 
 - שמות התיקיות בדיסק ותגיות ה־EXIF נשארים באנגלית בשתי השפות, כך שספרייה עובדת אותו דבר בכל שפה.
 - כתיבת EXIF היא ל־JPEG בלבד.
-- מבטלים לפני ששינוי שם או העברה של התיקייה הראשית עצמה.
+- הביטול ממשיך לעבוד גם אחרי שמעבירים את התיקייה הראשית או משנים את שמה.
+- כתיבת דירוג לתוך הקבצים (EXIF) אי אפשר לבטל. בתמונה עצמה לא נוגעים אף פעם.
 """,
 }
 

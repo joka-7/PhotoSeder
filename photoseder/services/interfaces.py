@@ -104,6 +104,9 @@ class ExportOptions:
         lone_first: With ``spreads``, the first page stands alone (the right-hand
             page when the book is opened).
         lone_last: With ``spreads``, the last page stands alone.
+        bleed_mm: Extra paper added on every side for print shops that trim the
+            pages; the layout inside the trimmed page does not change.
+        cover_photo_id: Photo shown on the cover page (empty = text only).
     """
 
     title: str = "PhotoSeder Album"
@@ -120,6 +123,8 @@ class ExportOptions:
     spreads: bool = False
     lone_first: bool = True
     lone_last: bool = False
+    bleed_mm: int = 0
+    cover_photo_id: str = ""
 
 
 @dataclass(slots=True)
