@@ -7,6 +7,7 @@ it needs no disk access and is trivial to test.
 
 from __future__ import annotations
 
+from collections import deque
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
@@ -143,6 +144,29 @@ def spread_quota(counts: dict[str, int], target: int, caps: dict[str, int]) -> d
     return quota
 
 
+def share_pages(counts: dict[str, int], pages: int, most_per_page: int) -> dict[str, int]:
+    """Share the album's pages between events in proportion to their photos.
+
+    Every event gets enough pages for its photos and never more pages than
+    photos. The total is ``pages`` whenever those two limits allow it.
+
+    Args:
+        counts: Photos per event, in album order.
+        pages: Pages the album should have.
+        most_per_page: Most photos one page can hold.
+    """
+    shares = {key: -(-count // most_per_page) for key, count in counts.items()}
+    room = {key for key, count in counts.items() if shares[key] < count}
+    for _ in range(pages - sum(shares.values())):
+        if not room:
+            break
+        fullest = max(room, key=lambda key: counts[key] / shares[key])
+        shares[fullest] += 1
+        if shares[fullest] >= counts[fullest]:
+            room.discard(fullest)
+    return shares
+
+
 def suggest_additions(photos: Iterable[PhotoItem], count: int) -> list[PhotoItem]:
     """The best photos to bring back when the album needs more.
 
@@ -153,7 +177,7 @@ def suggest_additions(photos: Iterable[PhotoItem], count: int) -> list[PhotoItem
         p
         for p in photos
         if not p.is_selected
-        and not p.selection_locked
+        and not p.is_pinned
         and p.rejection_category is not RejectionCategory.DUPLICATE
     ]
     pool.sort(key=lambda p: (-p.metrics.overall_score, p.captured_at, p.rel_path))
@@ -167,19 +191,26 @@ def suggest_removals(selected: Sequence[PhotoItem], count: int) -> list[PhotoIte
     photos first (each extra photo in an event lowers its photos' standing a
     little), so a cut thins every event instead of wiping one out.
     """
-    free = [p for p in selected if p.is_selected and not p.selection_locked]
+    free = [p for p in selected if p.is_selected and not p.is_pinned]
     totals: dict[str | None, int] = {}
     for photo in selected:
         if photo.is_selected:
             totals[photo.cluster_id] = totals.get(photo.cluster_id, 0) + 1
-    ordered = sorted(free, key=lambda p: (p.metrics.overall_score, p.rel_path))
+    # Inside one event the weakest photo always goes first, so only the first
+    # one of each event has to be compared.
+    queues: dict[str | None, deque[PhotoItem]] = {}
+    for photo in sorted(free, key=lambda p: (p.metrics.overall_score, p.rel_path)):
+        queues.setdefault(photo.cluster_id, deque()).append(photo)
     removed: list[PhotoItem] = []
-    for _ in range(min(max(count, 0), len(ordered))):
-        pick = min(
-            ordered,
-            key=lambda p: p.metrics.overall_score - _CROWDING_WEIGHT * (totals[p.cluster_id] - 1),
+    for _ in range(min(max(count, 0), len(free))):
+        event = min(
+            (key for key, queue in queues.items() if queue),
+            key=lambda k: (
+                queues[k][0].metrics.overall_score - _CROWDING_WEIGHT * (totals[k] - 1),
+                queues[k][0].metrics.overall_score,
+                queues[k][0].rel_path,
+            ),
         )
-        ordered.remove(pick)
-        totals[pick.cluster_id] -= 1
-        removed.append(pick)
+        removed.append(queues[event].popleft())
+        totals[event] -= 1
     return removed

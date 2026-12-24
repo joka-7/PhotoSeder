@@ -154,7 +154,7 @@ EN: dict[str, str] = {
         "This is the removal of repeated shots."
     ),
     "rej_manual": "Rejected by you",
-    "rej_manual_help": "Photos you rejected by hand.",
+    "rej_manual_help": "Photos you rejected by hand, and photos dropped to reach the album size.",
     "stars5": "5-star photos",
     "stars5_help": "The very best: score 0.85 and above.",
     "avg_score": "Average score",
@@ -239,6 +239,8 @@ EN: dict[str, str] = {
     "reason_dup": "Repeat: a better, similar photo was kept",
     "reason_dup_chosen": "Repeat: you chose a similar photo instead",
     "reason_manual": "Rejected by you",
+    "reason_fitted": "Not needed for the album size",
+    "build_as_planned": "The album will have {pages}, as planned.",
     "prob_blurry": "Blurry",
     "prob_overexposed": "Too bright",
     "prob_underexposed": "Too dark",
@@ -696,14 +698,28 @@ EN: dict[str, str] = {
 ### The idea
 
 You point PhotoSeder at a folder. It looks at every photo, **rejects** the bad and repeated ones,
-and helps you **sort** the rest into folders and **rename** them by date. An album is a bonus.
-Everything stays on your computer.
+helps you choose as many photos as your album needs, and builds the album.
+Everything stays on your computer. The strip at the top always shows what is done and what comes next.
 
-### Many photos? Go day by day
+### From thousands of photos to an album, step by step
 
-With hundreds of photos from several days, start with **Step 0** in tab 2: *sort into day folders*
-(turn on renaming so each file gets a clear date-and-time name). Then use **Work folder by folder** in the
-sidebar: open one day at a time, scan and cull it, organize it, and press *Next*.
+1. **Open the folder** with *Choose folder…* in the sidebar and start the scan. The first scan of
+   thousands of photos takes a while; the next ones only read what changed.
+2. **Tab 1:** if too many or too few photos were kept, change *How strict to be* in the sidebar.
+3. **Tab 3, part A:** name the album and choose pages and photos per page. For example,
+   60 pages × 5 photos = 300 photos.
+4. **Tab 3, part B:** let PhotoSeder reach that number. *By days* shares it between the days, so no day
+   is lost; *by photo quality* takes the best photos of the whole folder.
+5. **Tab 1, One by one:** go over the photos that were kept and swap what you don't like. Photos
+   you keep yourself are never dropped automatically. If the number changed, repeat part B.
+6. **Tab 3:** build the album. **Tab 4:** edit the pages and export a PDF.
+
+You can stop at any point: everything is saved, and opening the folder again continues from there.
+
+### Would you rather work one day at a time?
+
+In tab 2, *sort into day folders* splits the photos by day. Then use **Work folder by folder** in the
+sidebar: open one day, scan and cull it, and press *Next*.
 
 ### Planning an album
 
@@ -723,7 +739,7 @@ filters to look at rejected photos and restore the ones that were rejected by mi
 
 **3 · Album.** Builds album pages from the kept photos. Optional.
 
-**4 · Edit pages & export.** Drag photos into order, click a photo where the crop must stay, write captions,
+**4 · Edit & export.** Drag photos into order, click a photo where the crop must stay, write captions,
 choose a cover photo, and export a PDF.
 
 ### What each photo is measured on
@@ -943,7 +959,7 @@ HE: dict[str, str] = {
         "נשארה במקומן תמונה דומה מאוד שקיבלה ציון טוב יותר. זה הסרת הצילומים החוזרים."
     ),
     "rej_manual": "נפסלו על ידכם",
-    "rej_manual_help": "תמונות שפסלתם ידנית.",
+    "rej_manual_help": "תמונות שפסלתם ידנית, ותמונות שירדו כדי להגיע לגודל האלבום.",
     "stars5": "תמונות 5 כוכבים",
     "stars5_help": "הכי טובות: ציון 0.85 ומעלה.",
     "avg_score": "ציון ממוצע",
@@ -1028,6 +1044,8 @@ HE: dict[str, str] = {
     "reason_dup": "חוזרת: נשארה תמונה דומה טובה יותר",
     "reason_dup_chosen": "חוזרת: בחרתם תמונה דומה אחרת במקומה",
     "reason_manual": "נפסלה על ידכם",
+    "reason_fitted": "לא נכנסה לגודל האלבום",
+    "build_as_planned": "האלבום ייבנה לפי התכנון: {pages}.",
     "prob_blurry": "מטושטשת",
     "prob_overexposed": "בהירה מדי",
     "prob_underexposed": "כהה מדי",
@@ -1473,14 +1491,28 @@ HE: dict[str, str] = {
 ### הרעיון
 
 מצביעים על תיקייה, ו־PhotoSeder עובר על כל תמונה, **פוסל** את הגרועות והחוזרות,
-ועוזר **למיין** את השאר לתיקיות ו**לשנות את שמותיהן** לפי תאריך. אלבום זה בונוס.
-הכול נשאר על המחשב שלכם.
+עוזר לבחור כמה תמונות שהאלבום צריך, ובונה את האלבום.
+הכול נשאר על המחשב שלכם. הפס שלמעלה מראה תמיד מה כבר נעשה ומה הצעד הבא.
 
-### הרבה תמונות? עובדים יום אחרי יום
+### מאלפי תמונות לאלבום, צעד אחרי צעד
 
-כשיש מאות תמונות מכמה ימים, מתחילים ב**שלב 0** בלשונית 2: *מיון לתיקיות לפי ימים*
-(הפעילו שינוי שמות כדי שכל קובץ יקבל שם ברור של תאריך ושעה). אחר כך משתמשים ב**עבודה תיקייה אחרי תיקייה**
-בסרגל הצד: פותחים יום אחד בכל פעם, סורקים וממיינים אותו, מסדרים אותו ולוחצים על *הבאה*.
+1. **פותחים את התיקייה** עם *בחירת תיקייה…* בסרגל הצד, ומתחילים סריקה. הסריקה הראשונה של אלפי
+   תמונות לוקחת זמן; בפעמים הבאות נקראות רק תמונות שהשתנו.
+2. **לשונית 1:** אם נשארו יותר מדי או פחות מדי תמונות, משנים את *כמה להחמיר* בסרגל הצד.
+3. **לשונית 3, חלק א:** נותנים שם לאלבום, ובוחרים כמה עמודים וכמה תמונות בעמוד. לדוגמה,
+   60 עמודים × 5 תמונות = 300 תמונות.
+4. **לשונית 3, חלק ב:** נותנים ל־PhotoSeder להגיע למספר הזה. *לפי ימים* מחלק אותו בין הימים, כך שאף
+   יום לא נעלם; *לפי איכות התמונות* לוקח את הטובות ביותר מכל התיקייה.
+5. **לשונית 1, אחת אחת:** עוברים על התמונות שנשארו ומחליפים מה שלא אהבתם. תמונה ששמרתם בעצמכם
+   אף פעם לא נופלת אוטומטית. אם המספר השתנה, חוזרים על חלק ב.
+6. **לשונית 3:** בונים את האלבום. **לשונית 4:** עורכים את העמודים ומייצאים PDF.
+
+אפשר לעצור בכל שלב: הכול נשמר, ופתיחה חוזרת של התיקייה ממשיכה מאותו מקום.
+
+### מעדיפים לעבוד יום אחרי יום?
+
+בלשונית 2, *מיון לתיקיות לפי ימים* מחלק את התמונות לפי יום. אחר כך משתמשים ב**עבודה תיקייה אחרי תיקייה**
+בסרגל הצד: פותחים יום אחד, סורקים וממיינים אותו, ולוחצים על *הבאה*.
 
 ### תכנון אלבום
 
@@ -1500,7 +1532,7 @@ PhotoSeder מראה כמה תמונות צריך וכמה נשארו, ויכול
 
 **3 · אלבום.** בונה עמודי אלבום מהתמונות שנבחרו. לא חובה.
 
-**4 · עריכת עמודים וייצוא.** גוררים תמונות לסדר הרצוי, לוחצים על תמונה במקום שהחיתוך חייב לשמור,
+**4 · עריכה וייצוא.** גוררים תמונות לסדר הרצוי, לוחצים על תמונה במקום שהחיתוך חייב לשמור,
 כותבים כיתובים, בוחרים תמונת שער ומייצאים PDF.
 
 ### במה נמדדת כל תמונה

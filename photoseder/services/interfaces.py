@@ -254,6 +254,7 @@ class LayoutPlanner(Protocol):
         *,
         max_photos_per_page: int,
         cluster: EventCluster | None = None,
+        page_count: int | None = None,
     ) -> list[AlbumPage]:
         """Lay out a chronological photo sequence as album pages."""
         ...

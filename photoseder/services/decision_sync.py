@@ -57,6 +57,7 @@ def _is_newer(theirs: PhotoItem, mine: PhotoItem) -> bool:
 def _take_over(theirs: PhotoItem, mine: PhotoItem) -> None:
     """Copy every manual decision of ``theirs`` onto ``mine``."""
     mine.selection_locked = theirs.selection_locked
+    mine.fitted = theirs.fitted
     if theirs.selection_locked:
         mine.is_selected = theirs.is_selected
         mine.rejection_category = theirs.rejection_category

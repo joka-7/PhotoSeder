@@ -2,9 +2,14 @@
 
 from __future__ import annotations
 
+import copy
+from datetime import datetime, timedelta
+
 import pytest
 
-from photoseder.orchestrator.pipeline import Pipeline
+from photoseder.domain.enums import RejectionCategory, SceneType
+from photoseder.domain.models import EventCluster
+from photoseder.orchestrator.pipeline import GroupBy, Pipeline
 from photoseder.services.album_planner import AlbumGoal, FitStatus, assess
 
 
@@ -252,3 +257,76 @@ def test_suggested_quotas_follow_the_goal(pipeline: Pipeline) -> None:
     # Assert
     assert by_day and sum(by_day.values()) <= 4 and sum(by_event.values()) <= 4
     assert all(u.available >= by_day[u.key] for u in pipeline.unit_overview(GroupBy.DAY))
+
+
+def _many(pipeline: Pipeline, count: int) -> None:
+    """Fill the project with ``count`` kept photos over five days (no files are needed)."""
+    model = next(iter(pipeline.state.photos.values()))
+    photos = {}
+    for n in range(count):
+        photo = copy.deepcopy(model)
+        photo.photo_id, photo.rel_path = f"p{n}", f"p{n}.jpg"
+        photo.captured_at = datetime(2026, 8, 1 + n % 5, 9) + timedelta(seconds=n)
+        photo.metrics.overall_score = 0.5 + (n * 37 % 100) / 200
+        photo.scene = SceneType.LANDSCAPE if n % 3 else SceneType.GENERAL
+        photo.cluster_id = f"day{n % 5}"
+        photo.is_selected, photo.selection_locked = True, False
+        photo.rejection_category = RejectionCategory.NONE
+        photos[photo.photo_id] = photo
+    pipeline.state.photos = photos
+    pipeline.state.clusters = [
+        EventCluster(
+            f"day{d}", f"day{d}", datetime(2026, 8, 1 + d, 9), datetime(2026, 8, 1 + d, 20)
+        )
+        for d in range(5)
+    ]
+    pipeline.save()
+
+
+@pytest.mark.parametrize("breaks", [True, False])
+@pytest.mark.parametrize(("pages", "per"), [(60, 5), (40, 12), (100, 3), (150, 1), (30, 7)])
+def test_the_album_has_the_planned_pages(
+    pipeline: Pipeline, pages: int, per: int, breaks: bool
+) -> None:
+    # Arrange: far more photos than the album needs.
+    _many(pipeline, 1000)
+    pipeline.set_album_goal(pages, per)
+
+    # Act
+    pipeline.apply_quotas(pipeline.suggested_quotas(GroupBy.EVENT), GroupBy.EVENT)
+    built = pipeline.generate_album(chapter_breaks=breaks, page_count=pages)
+
+    # Assert: the planned size, and every photo exactly once.
+    kept = {p.photo_id for p in pipeline.keepers()}
+    placed = [pid for page in built for pid in page.photo_ids]
+    assert len(kept) == pages * per
+    assert len(built) == pages
+    assert sorted(placed) == sorted(kept)
+    assert all(len(page.photo_ids) <= page.template.capacity for page in built)
+
+
+def test_events_built_one_by_one_add_up_to_the_plan(pipeline: Pipeline) -> None:
+    _many(pipeline, 200)
+    for cluster in list(pipeline.state.clusters):
+        pipeline.generate_chapter(cluster.cluster_id, page_count=47)
+    assert len(pipeline.state.pages) == 47
+
+
+def test_a_bigger_album_brings_back_what_the_smaller_one_dropped(pipeline: Pipeline) -> None:
+    # Arrange: one photo pinned and one rejected by hand.
+    _many(pipeline, 300)
+    pipeline.set_selected("p0", True)
+    pipeline.set_selected("p1", False)
+
+    # Act: shrink, grow, shrink again.
+    sizes = []
+    for pages in (10, 50, 5):
+        pipeline.set_album_goal(pages, 4)
+        pipeline.fit_to_goal()
+        sizes.append(len(pipeline.keepers()))
+
+    # Assert: the plan is always reached; only the user's own choices are fixed.
+    assert sizes == [40, 200, 20]
+    assert pipeline.state.photos["p0"].is_selected
+    assert not pipeline.state.photos["p1"].is_selected
+    assert Pipeline(pipeline.root).state.photos["p0"].is_pinned

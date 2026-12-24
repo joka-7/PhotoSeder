@@ -59,6 +59,7 @@ from photoseder.domain.models import (  # noqa: E402
 )
 from photoseder.orchestrator.pipeline import (  # noqa: E402
     DEFAULT_ALBUM_FILENAME,
+    FIT_REJECTION_REASON,
     GroupBy,
     Pipeline,
 )
@@ -90,6 +91,7 @@ from photoseder.ui.arranger import arrange_photos  # noqa: E402
 from photoseder.ui.i18n import DEFAULT_LANGUAGE, EN, LANGUAGES, translate  # noqa: E402
 from photoseder.ui.style import (  # noqa: E402
     BASE_CSS,
+    LOGO_PATH,
     hero_html,
     kpi_html,
     pill_html,
@@ -227,6 +229,8 @@ def reason_text(photo: PhotoItem) -> str:
         return t("reason_dup_chosen") if photo.selection_locked else t("reason_dup")
     if reason.startswith("Rejected manually"):
         return t("reason_manual")
+    if reason == FIT_REJECTION_REASON:
+        return t("reason_fitted")
     for prefix, key in (
         ("Overexposed", "reason_expo_over"),
         ("Underexposed", "reason_expo_under"),
@@ -874,7 +878,7 @@ def render_photo_card(photo: PhotoItem) -> None:
 
         metrics = photo.metrics
         if photo.is_selected:
-            status = pill_html(t("kept_restored") if photo.selection_locked else t("kept"), "ok")
+            status = pill_html(t("kept_restored") if photo.is_pinned else t("kept"), "ok")
         else:
             status = pill_html(reason_text(photo), "bad")
         st.markdown(
@@ -912,7 +916,7 @@ def render_photo_card(photo: PhotoItem) -> None:
 def render_photo_details(photo: PhotoItem) -> None:
     """What stands behind a card: pin, type, stars and the measurements."""
     metrics = photo.metrics
-    if photo.is_selected and not photo.selection_locked:
+    if photo.is_selected and not photo.is_pinned:
         st.button(
             t("pin_btn"),
             key=f"pin_{photo.photo_id}",
@@ -1879,14 +1883,20 @@ def render_album_tab(pipe: Pipeline) -> None:
     st.subheader(t("build_header"))
 
     left, right = st.columns(2)
-    max_per_page = left.slider(
-        t("max_page"),
-        1,
-        MAX_PHOTOS_PER_PAGE,
-        4,
-        key="album_max_per_page",
-        help=t("max_page_help"),
-    )
+    fit, goal = pipe.album_fit(), pipe.album_goal
+    page_count = goal.pages if goal and fit and fit.status is FitStatus.FIT else None
+    max_per_page = 4
+    if page_count:
+        left.info(t("build_as_planned", pages=pages_text(page_count)))
+    else:
+        max_per_page = left.slider(
+            t("max_page"),
+            1,
+            MAX_PHOTOS_PER_PAGE,
+            4,
+            key="album_max_per_page",
+            help=t("max_page_help"),
+        )
     chapter_breaks = right.checkbox(
         t("chapter_breaks"),
         value=True,
@@ -1898,7 +1908,7 @@ def render_album_tab(pipe: Pipeline) -> None:
     if st.button(t("autopilot_btn"), type="primary"):
 
         def build() -> None:
-            pages = pipe.generate_album(max_per_page, chapter_breaks)
+            pages = pipe.generate_album(max_per_page, chapter_breaks, page_count)
             st.session_state["page_number"] = 1
             flash(t("album_built", n=pages_text(len(pages))))
 
@@ -1922,10 +1932,10 @@ def render_album_tab(pipe: Pipeline) -> None:
         )
 
     with st.expander(t("wizard")):
-        render_wizard(pipe, max_per_page)
+        render_wizard(pipe, max_per_page, page_count)
 
 
-def render_wizard(pipe: Pipeline, max_per_page: int) -> None:
+def render_wizard(pipe: Pipeline, max_per_page: int, page_count: int | None) -> None:
     """Build or rebuild the album one event at a time."""
     st.caption(t("wizard_text"))
     built = pipe.chapters_built()
@@ -1963,11 +1973,11 @@ def render_wizard(pipe: Pipeline, max_per_page: int) -> None:
         label_visibility="collapsed",
     )
     if cols[1].button(t("build_this"), width="stretch"):
-        pages = pipe.generate_chapter(chosen, max_per_page)
+        pages = pipe.generate_chapter(chosen, max_per_page, page_count)
         flash(t("chapter_flash", name=event_label(chosen, lang()), n=pages_text(len(pages))))
         st.rerun()
     if cols[2].button(t("build_next"), width="stretch", disabled=not pending):
-        pages = pipe.generate_chapter(pending[0].cluster_id, max_per_page)
+        pages = pipe.generate_chapter(pending[0].cluster_id, max_per_page, page_count)
         flash(
             t("chapter_flash", name=event_label(pending[0].title, lang()), n=pages_text(len(pages)))
         )
@@ -2450,7 +2460,7 @@ def render_welcome() -> None:
 
 def main() -> None:
     """Application entry point."""
-    st.set_page_config(page_title="PhotoSeder", layout="wide")
+    st.set_page_config(page_title="PhotoSeder", page_icon=str(LOGO_PATH), layout="wide")
     st.session_state.setdefault("lang", DEFAULT_LANGUAGE)
     st.markdown(BASE_CSS, unsafe_allow_html=True)
     render_sidebar()

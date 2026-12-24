@@ -22,6 +22,10 @@ Algorithm (deterministic greedy pass over a chronological sequence):
        one photo at the end of the run, the page takes one fewer (so five
        photos become 3 + 2 rather than 4 + 1).
 
+    With ``page_count`` the run rules give way to the plan: the photos are cut into
+    exactly that many pages, as evenly as possible, and a hero keeps a page of its
+    own where the other pages have room for the rest.
+
     Chronological order is preserved across pages, which keeps the album
     reading as a story; only the dominant slot of a trio is reordered.
 
@@ -50,6 +54,19 @@ PANORAMA_ASPECT = 2.0
 _HERO_SCENES = (SceneType.LANDSCAPE, SceneType.PORTRAIT)
 _CANDID_SCENES = (SceneType.GROUP, SceneType.GENERAL)
 
+#: How far (in pages) an exact layout may run ahead of or behind the even pace.
+_PACE_SLACK = 6
+_FULL_PAGES = frozenset(template.capacity for template in LayoutTemplate)
+
+
+def _page_cost(size: int, average: float, heroes: int) -> float:
+    """How bad a page of ``size`` photos is in an album with ``average`` per page."""
+    if size == 1:
+        # A hero alone is what we want; any other photo alone only in a sparse album.
+        return 0.5 if heroes else (average - 1) ** 2 + (1.0 if average > 1.5 else 0.0)
+    empty_cell = 0.0 if size in _FULL_PAGES else 3.0
+    return (size - average) ** 2 + 1.5 * heroes + empty_cell
+
 
 def compatible_templates(photo_count: int) -> list[LayoutTemplate]:
     """Templates able to display ``photo_count`` photos (capacity >= count)."""
@@ -66,6 +83,7 @@ class SmartLayoutPlanner:
         *,
         max_photos_per_page: int,
         cluster: EventCluster | None = None,
+        page_count: int | None = None,
     ) -> list[AlbumPage]:
         """Lay out a chronological photo sequence as album pages.
 
@@ -75,6 +93,8 @@ class SmartLayoutPlanner:
             max_photos_per_page: Upper bound per page, clamped to 1-12.
             cluster: Chapter the photos belong to; its title is attached to
                 the first page as the chapter heading.
+            page_count: Make exactly this many pages (``max_photos_per_page`` is
+                then ignored); it is adjusted when the photos cannot fill or fit it.
 
         Returns:
             Pages in print order (empty when ``photos`` is empty).
@@ -83,6 +103,9 @@ class SmartLayoutPlanner:
         pages: list[AlbumPage] = []
         run: list[PhotoItem] = []
 
+        if page_count is not None:
+            pages = self._layout_exact(photos, config, page_count)
+            photos = []
         for photo in photos:
             if self.is_hero(photo, config):
                 pages.extend(self._layout_run(run, limit))
@@ -117,6 +140,50 @@ class SmartLayoutPlanner:
         """Quality weighted by how large the photo can be shown (0-1)."""
         return photo.metrics.overall_score * (0.5 + 0.5 * min(1.0, photo.print_score * 2))
 
+    def _layout_exact(
+        self, photos: Sequence[PhotoItem], config: AnalysisConfig, page_count: int
+    ) -> list[AlbumPage]:
+        """Cut the photos into exactly ``page_count`` pages at the lowest total cost."""
+        total = len(photos)
+        if not total:
+            return []
+        count = min(max(page_count, -(-total // MAX_PHOTOS_PER_PAGE)), total)
+        average = total / count
+        heroes = [self.is_hero(photo, config) for photo in photos]
+        # best[i] maps "pages used for the first i photos" to (cost, size of the last page).
+        # Only page numbers near the even pace are followed, which keeps this fast.
+        best: list[dict[int, tuple[float, int]]] = [{0: (0.0, 0)}]
+        for end in range(1, total + 1):
+            options: dict[int, tuple[float, int]] = {}
+            for size in range(1, min(MAX_PHOTOS_PER_PAGE, end) + 1):
+                cost = _page_cost(size, average, sum(heroes[end - size : end]))
+                for used, (so_far, _) in best[end - size].items():
+                    page = used + 1
+                    if abs(page - end / average) > _PACE_SLACK and end != total:
+                        continue
+                    if page not in options or so_far + cost < options[page][0]:
+                        options[page] = (so_far + cost, size)
+            best.append(options)
+        # The exact count is reachable: even steps always stay within the slack.
+        sizes, end = [], total
+        for page in range(count, 0, -1):
+            size = best[end][page][1]
+            sizes.append(size)
+            end -= size
+        pages, start = [], 0
+        for size in reversed(sizes):
+            pages.append(self._auto_page(list(photos[start : start + size])))
+            start += size
+        return pages
+
+    def _auto_page(self, group: list[PhotoItem]) -> AlbumPage:
+        """A page with the best template for ``group``, the strongest photo in the big slot."""
+        template = self.choose_template(group)
+        if template in (LayoutTemplate.TRIO_FEATURE, LayoutTemplate.FIVE_FEATURE):
+            dominant = max(group, key=self.layout_strength)
+            group = [dominant, *[p for p in group if p is not dominant]]
+        return self._page(group, template)
+
     def _layout_run(self, run: list[PhotoItem], limit: int) -> list[AlbumPage]:
         """Cut a run of non-hero photos into pages."""
         pages: list[AlbumPage] = []
@@ -131,11 +198,7 @@ class SmartLayoutPlanner:
             group = run[index : index + size]
             index += size
 
-            template = self.choose_template(group)
-            if template in (LayoutTemplate.TRIO_FEATURE, LayoutTemplate.FIVE_FEATURE):
-                dominant = max(group, key=self.layout_strength)
-                group = [dominant, *[p for p in group if p is not dominant]]
-            pages.append(self._page(group, template))
+            pages.append(self._auto_page(group))
         return pages
 
     def choose_template(self, photos: Sequence[PhotoItem]) -> LayoutTemplate:
