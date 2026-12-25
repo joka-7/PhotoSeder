@@ -42,13 +42,13 @@ def test_crash_in_the_middle_of_a_batch_can_be_undone(
     root, before = pipeline.root, _files(pipeline.root)
     real, calls = FolderOrganizer._execute, []
 
-    def dying(self, transaction, batch) -> None:
+    def dying(self, transaction) -> None:
         if len(calls) == 6:
             # A dead process runs no clean-up code either.
             monkeypatch.setattr(FolderOrganizer, "_write_journal", lambda *a: None)
             raise KeyboardInterrupt
         calls.append(1)
-        real(self, transaction, batch)
+        real(self, transaction)
 
     with monkeypatch.context() as patch:
         patch.setattr(FolderOrganizer, "_execute", dying)

@@ -52,6 +52,12 @@ def own_data_folder(tmp_path_factory: pytest.TempPathFactory, monkeypatch) -> Pa
     return folder
 
 
+@pytest.fixture(autouse=True)
+def patient_page(monkeypatch) -> None:
+    """Let the page wait for background work, so one run of the app shows its outcome."""
+    monkeypatch.setattr("photoseder.ui.jobs.GRACE_SECONDS", 100)
+
+
 @pytest.fixture
 def make_photo(tmp_path: Path) -> PhotoFactory:
     """Factory writing a synthetic JPEG into the temporary project folder."""

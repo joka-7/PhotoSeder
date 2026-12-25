@@ -148,6 +148,38 @@ hr { border-color: var(--ps-line) !important; margin: 1.4rem 0 !important; }
 .st-key-ps_strip .stButton > button:hover { border-color: var(--ps-brand); }
 .st-key-ps_next { gap: 12px; margin-bottom: 6px; }
 .st-key-ps_next .stButton > button { min-height: 0; padding: 3px 14px; }
+.st-key-ps_next p { font-size: .98rem; }
+
+/* the explanation on top of each tab */
+.ps-help { display: flex; gap: 20px; align-items: center; border-radius: 18px;
+  padding: 14px 20px; margin-bottom: 14px; border: 1px solid #d5e1ec;
+  background: linear-gradient(135deg, #e6f0f8, #f8fbfe); }
+.ps-help > img { height: 104px; flex: none; }
+.ps-help > div { flex: 1; }
+.ps-help h3 { padding: 0 0 2px; font-size: 1.2rem; color: #14213d; }
+.ps-help h3 em { font-style: normal; font-size: .78rem; font-weight: 700; color: #14213d;
+  background: #fbe3b8; border-radius: 999px; padding: 3px 11px; margin-inline-start: 8px;
+  vertical-align: middle; white-space: nowrap; }
+.ps-help p { margin: 0 0 8px; line-height: 1.55; color: #33415c; }
+.ps-help ol { display: flex; flex-wrap: wrap; gap: 6px 26px; margin: 0; padding: 0;
+  list-style: none; }
+.ps-help li { display: flex; gap: 8px; align-items: center; margin: 0; flex: 1 1 230px;
+  font-size: .92rem; color: #14213d; line-height: 1.4; }
+@media (max-width: 900px) { .ps-help > img { display: none; } }
+
+/* small photos in a row */
+.ps-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.ps-row img { height: 78px; max-width: 150px; object-fit: cover; border-radius: 7px; }
+.ps-row span { font-weight: 700; color: var(--ps-muted); padding: 0 8px; }
+
+.ps-page { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; background: #fff;
+  border: 1px solid var(--ps-line); border-radius: 4px; padding: 8px; height: 168px;
+  overflow: hidden; margin-bottom: 10px; box-shadow: 0 3px 10px rgba(20, 33, 61, .1); }
+.ps-page img { width: 100%; height: 100%; min-height: 0; object-fit: cover; }
+.ps-page img:only-child, .ps-page img:first-child:nth-last-child(odd) { grid-column: 1 / -1; }
+
+.st-key-ps_cut { background: #fff6e2; border: 2px solid #f0a020 !important; }
+.st-key-ps_job { max-width: 720px; margin: 24px auto; padding: 26px; }
 
 /* the guide: cards in the colours of the logo */
 [class*="st-key-ps_card_"] { background: var(--ps-card); border-radius: 18px !important;

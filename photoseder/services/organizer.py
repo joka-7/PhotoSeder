@@ -15,10 +15,11 @@ Safety rules:
     * Nothing is ever overwritten. A destination that exists on disk or is
       already claimed by the same plan gets a ``_1``, ``_2``, ... suffix.
     * The journal is written atomically (temporary file + ``os.replace``)
-      *before* the first file is touched and again as the batch progresses,
-      so a crash in the middle of a batch leaves a journal that can undo
-      whatever was already done. Operations finished after the last write are
-      recognised on the disk (:meth:`FolderOrganizer.recover_interrupted`).
+      *before* the first file is touched and again at the end, so a batch that
+      was cut short leaves a journal that lists everything it meant to do.
+      What was already done is recognised on the disk
+      (:meth:`FolderOrganizer.recover_interrupted`), and the rest can be
+      finished (:meth:`FolderOrganizer.resume`) or taken back.
     * The journal is a file in the photo folder, so it may come from someone
       else. Paths that lead out of the project folder are never used.
     * Undo of a ``MOVE`` moves the file back only if the original location is
@@ -33,12 +34,12 @@ Safety rules:
 
 from __future__ import annotations
 
+import contextlib
 import dataclasses
 import filecmp
 import json
 import os
-import shutil
-from collections.abc import Collection, Sequence
+from collections.abc import Callable, Collection, Sequence
 from datetime import datetime, timedelta
 from pathlib import Path, PurePosixPath, PureWindowsPath
 
@@ -56,6 +57,8 @@ from photoseder.domain.models import (
     PhotoItem,
     new_id,
 )
+from photoseder.services.interfaces import ProgressCallback
+from photoseder.services.safe_files import copy_file, move_file, write_text_safely
 
 JOURNAL_FILENAME = ".photoseder_journal.json"
 REJECTED_QUALITY_DIR = "_Rejected_Quality"
@@ -78,7 +81,6 @@ COMPANION_STRATEGIES = frozenset(
 COMPANION_TIME_TOLERANCE = timedelta(minutes=30)
 
 _JOURNAL_VERSION = 2  # 2: paths relative to the project folder
-_JOURNAL_FLUSH_EVERY = 25
 _SKIPPED = "Skipped"
 
 
@@ -93,6 +95,7 @@ class FolderOrganizer:
         """
         self._root = root
         self._journal_path = root / JOURNAL_FILENAME
+        self._seen: tuple[object, OperationBatch | None] | None = None
 
     # ------------------------------------------------------------------ plan
 
@@ -112,9 +115,9 @@ class FolderOrganizer:
               (burst duplicates). A keeper that still sits in one of those
               folders (because the user restored it) returns to the root.
             * ``BY_DAY``: *every* photo (keeper or not) goes to a folder named
-              after its capture date, ``YYYY-MM-DD``. This is the preparation
-              step: afterwards each day folder can be opened and culled on its
-              own.
+              after its capture date, ``YYYY-MM-DD``. Afterwards each day
+              folder can be opened and culled on its own; there, the photos of
+              that day are already where they belong.
             * ``BY_EVENT``: keepers go to ``<cluster title>/``.
             * ``BY_SCENE``: keepers go to ``Landscapes/``, ``Portraits/``,
               ``Groups/`` or ``General/``.
@@ -126,8 +129,8 @@ class FolderOrganizer:
         most that many photos (counting those already inside it); the
         best-scoring candidates win.
 
-        Photos already located in their target folder are skipped, which
-        makes every strategy safe to run repeatedly.
+        Photos already located in their target folder, or already copied to
+        it, are skipped, which makes every strategy safe to run repeatedly.
 
         Args:
             photos: Photos to organize.
@@ -151,6 +154,7 @@ class FolderOrganizer:
         allowed = self._within_folder_limit(ordered, strategy, titles, options)
         vacated = self._vacated_by_renaming(ordered, options) if renaming else set()
         placed: list[tuple[PhotoItem, Path, Path]] = []  # photo, its folder, its final path
+        copied = self._copies() if mode is not FileActionMode.MOVE else {}
         for photo in ordered:
             if renaming:
                 folder: str | None = _parent_folder(photo)
@@ -163,6 +167,10 @@ class FolderOrganizer:
             rename = renaming or options.rename_by_date
             if source.parent == target_dir and not rename:
                 placed.append((photo, target_dir, source))
+                continue
+            done = copied.get((os.path.normcase(str(source)), os.path.normcase(str(target_dir))))
+            if done is not None:
+                placed.append((photo, target_dir, done))
                 continue
 
             if renaming and options.custom_names:
@@ -294,6 +302,7 @@ class FolderOrganizer:
         by_time = sorted((entry for entry in placed), key=lambda e: e[0].captured_at)
 
         transactions: list[FileTransaction] = []
+        copied = self._copies() if mode is not FileActionMode.MOVE else {}
         for companion in self._find_companions():
             entry = stems.get((companion.parent, companion.stem.lower()))
             target_dir: Path | None = None
@@ -310,7 +319,8 @@ class FolderOrganizer:
             ):
                 moment = datetime.fromtimestamp(companion.stat().st_mtime)
                 if strategy is OrganizationStrategy.BY_DAY:
-                    target_dir = self._root / f"{moment:%Y-%m-%d}"
+                    day = f"{moment:%Y-%m-%d}"
+                    target_dir = self._root if day == self._root.name else self._root / day
                 else:
                     nearest = min(
                         by_time,
@@ -324,6 +334,8 @@ class FolderOrganizer:
             if target_dir is None:
                 continue
             if companion.parent == target_dir and new_name == companion.name:
+                continue
+            if (os.path.normcase(str(companion)), os.path.normcase(str(target_dir))) in copied:
                 continue
             destination = self._free_destination(target_dir / new_name, claimed, own=companion)
             claimed.add(os.path.normcase(str(destination)))
@@ -372,7 +384,8 @@ class FolderOrganizer:
         for folder, candidates in by_folder.items():
             target_dir = self._root / folder if folder else self._root
             inside = [p for p in candidates if p.absolute_path(self._root).parent == target_dir]
-            outside = [p for p in candidates if p not in inside]
+            already = {p.photo_id for p in inside}
+            outside = [p for p in candidates if p.photo_id not in already]
             outside.sort(key=lambda p: p.metrics.overall_score, reverse=True)
             room = max(limit - len(inside), 0)
             allowed.update(p.photo_id for p in outside[:room])
@@ -423,7 +436,8 @@ class FolderOrganizer:
                     return REJECTED_DUPLICATES_DIR
                 return REJECTED_QUALITY_DIR
             case OrganizationStrategy.BY_DAY:
-                return f"{photo.captured_at:%Y-%m-%d}"
+                day = f"{photo.captured_at:%Y-%m-%d}"
+                return "" if day == self._root.name else day
             case OrganizationStrategy.BY_EVENT:
                 if not photo.is_selected or photo.cluster_id is None:
                     return None
@@ -482,6 +496,8 @@ class FolderOrganizer:
         options: OrganizeOptions | None = None,
         *,
         dry_run: bool = False,
+        progress: ProgressCallback | None = None,
+        stop: Callable[[], bool] | None = None,
     ) -> OperationBatch:
         """Plan and (unless ``dry_run``) execute and journal a batch.
 
@@ -493,6 +509,9 @@ class FolderOrganizer:
             options: Folder limit and renaming switches.
             dry_run: When ``True`` only the plan is returned; nothing is
                 written to disk or to the journal.
+            progress: Optional ``(done, total, file name)`` reporter.
+            stop: Asked before every file; ``True`` ends the batch there. What
+                was not reached stays pending (:meth:`pending`).
 
         Returns:
             The batch; each transaction's ``executed`` flag and ``note``
@@ -511,20 +530,87 @@ class FolderOrganizer:
 
         journal = self._read_journal()
         journal.append(batch)
-        self._write_journal(journal)
-        try:
-            for index, transaction in enumerate(batch.transactions, start=1):
-                known_dirs = len(batch.created_dirs)
-                self._execute(transaction, batch)
-                if index % _JOURNAL_FLUSH_EVERY == 0 or len(batch.created_dirs) > known_dirs:
-                    self._write_journal(journal)
-        finally:
-            if batch.executed_count == 0 and not batch.created_dirs:
-                journal.remove(batch)
-            self._write_journal(journal)
+        self._run(batch, journal, progress, stop)
         return batch
 
-    def _execute(self, transaction: FileTransaction, batch: OperationBatch) -> None:
+    def _run(
+        self,
+        batch: OperationBatch,
+        journal: list[OperationBatch],
+        progress: ProgressCallback | None,
+        stop: Callable[[], bool] | None,
+    ) -> None:
+        """Carry out what is pending in ``batch``, the last one of ``journal``."""
+        batch.created_dirs = self._folders_to_create(batch)
+        self._write_journal(journal)
+        waiting = self.pending(batch)
+        done_before = len(batch.transactions) - len(waiting)
+        try:
+            for index, transaction in enumerate(waiting, start=1):
+                if stop is not None and stop():
+                    break
+                self._execute(transaction)
+                if progress is not None:
+                    progress(
+                        done_before + index,
+                        len(batch.transactions),
+                        Path(transaction.destination).name,
+                    )
+        finally:
+            batch.created_dirs = [d for d in batch.created_dirs if os.path.isdir(d)]
+            if batch.executed_count == 0 and not batch.created_dirs:
+                journal.remove(batch)
+            # The files are where they are: a list that cannot be written now is
+            # corrected from the disk the next time it is needed.
+            with contextlib.suppress(OSError):
+                self._write_journal(journal)
+
+    @staticmethod
+    def pending(batch: OperationBatch) -> list[FileTransaction]:
+        """What a batch that was cut short did not get to."""
+        return [t for t in batch.transactions if not t.executed and not t.note.startswith(_SKIPPED)]
+
+    def unfinished(self) -> OperationBatch | None:
+        """The last batch, if it was cut short."""
+        batch = self.last_batch()
+        return batch if batch is not None and self.pending(batch) else None
+
+    def resume(
+        self, progress: ProgressCallback | None = None, stop: Callable[[], bool] | None = None
+    ) -> OperationBatch | None:
+        """Finish the last batch, exactly as it was planned."""
+        self.recover_interrupted()
+        journal = self._read_journal()
+        if not journal or not self.pending(journal[-1]):
+            return None
+        batch = journal[-1]
+        self._run(batch, journal, progress, stop)
+        return batch
+
+    def settle(self) -> None:
+        """Leave a batch that was cut short as it is: forget what it did not get to."""
+        self.recover_interrupted()
+        journal = self._read_journal()
+        if not journal:
+            return
+        batch = journal[-1]
+        waiting = {id(t) for t in self.pending(batch)}
+        batch.transactions = [t for t in batch.transactions if id(t) not in waiting]
+        if not batch.executed_count:
+            journal.pop()
+        self._write_journal(journal)
+
+    def _folders_to_create(self, batch: OperationBatch) -> list[str]:
+        """Every folder the batch needs and has made or will make, outer ones first."""
+        folders = dict.fromkeys(batch.created_dirs)
+        for parent in {Path(t.destination).parent for t in self.pending(batch)}:
+            current = parent
+            while not current.exists():
+                folders[str(current)] = None
+                current = current.parent
+        return sorted(folders, key=len)
+
+    def _execute(self, transaction: FileTransaction) -> None:
         """Perform one transaction, recording the outcome on it."""
         source = Path(transaction.source)
         destination = Path(transaction.destination)
@@ -533,18 +619,18 @@ class FolderOrganizer:
                 raise FileNotFoundError("Source file is missing")
             if os.path.lexists(destination):
                 raise FileExistsError("Destination already exists")
-            self._make_dirs(destination.parent, batch)
+            destination.parent.mkdir(parents=True, exist_ok=True)
 
             match transaction.mode:
                 case FileActionMode.MOVE:
-                    shutil.move(str(source), str(destination))
+                    move_file(source, destination)
                 case FileActionMode.COPY:
-                    shutil.copy2(source, destination)
+                    copy_file(source, destination)
                 case FileActionMode.HARDLINK:
                     try:
                         os.link(source, destination)
                     except OSError as exc:
-                        shutil.copy2(source, destination)
+                        copy_file(source, destination)
                         transaction.mode = FileActionMode.COPY
                         transaction.note = f"Hard link failed ({exc}); copied instead"
             stat = destination.stat()
@@ -555,27 +641,27 @@ class FolderOrganizer:
             transaction.executed = False
             transaction.note = f"{_SKIPPED}: {exc}"
 
-    def _make_dirs(self, directory: Path, batch: OperationBatch) -> None:
-        """Create ``directory`` and record each newly created level."""
-        missing: list[Path] = []
-        current = directory
-        while not current.exists():
-            missing.append(current)
-            current = current.parent
-        for path in reversed(missing):
-            path.mkdir()
-            batch.created_dirs.append(str(path))
-
     # ------------------------------------------------------------------ undo
 
     def can_undo(self) -> bool:
         """Return ``True`` when the journal holds a batch to undo."""
-        return bool(self._read_journal())
+        return self.last_batch() is not None
 
     def last_batch(self) -> OperationBatch | None:
-        """Return the most recent journaled batch without undoing it."""
-        journal = self._read_journal()
-        return journal[-1] if journal else None
+        """Return the most recent journaled batch without undoing it.
+
+        The screen asks this all the time, so the answer is remembered for as
+        long as the journal file stays the same.
+        """
+        try:
+            stat = self._journal_path.stat()
+        except OSError:
+            return None
+        signature = (stat.st_ino, stat.st_mtime_ns, stat.st_size)
+        if self._seen is None or self._seen[0] != signature:
+            journal = self._read_journal()
+            self._seen = (signature, journal[-1] if journal else None)
+        return self._seen[1]
 
     def recover_interrupted(self) -> OperationBatch | None:
         """Notice operations of the last batch that a crash left unrecorded.
@@ -621,12 +707,17 @@ class FolderOrganizer:
         except OSError:
             return False
 
-    def undo_last_operation(self) -> OperationBatch | None:
+    def undo_last_operation(
+        self, progress: ProgressCallback | None = None
+    ) -> OperationBatch | None:
         """Revert the most recent journaled batch.
 
         Transactions are reverted in reverse order. After the call, each
         transaction's ``executed`` flag is ``False`` if it was reverted and
         stays ``True`` (with an explanatory ``note``) if it could not be.
+
+        Args:
+            progress: Optional ``(done, total, file name)`` reporter.
 
         Returns:
             The reverted batch, or ``None`` when the journal is empty.
@@ -637,9 +728,11 @@ class FolderOrganizer:
             return None
         batch = journal.pop()
 
-        for transaction in reversed(batch.transactions):
-            if transaction.executed:
-                self._revert(transaction)
+        executed = [t for t in reversed(batch.transactions) if t.executed]
+        for index, transaction in enumerate(executed, start=1):
+            self._revert(transaction)
+            if progress is not None:
+                progress(index, len(executed), Path(transaction.source).name)
         for directory in sorted(batch.created_dirs, key=len, reverse=True):
             try:
                 os.rmdir(directory)
@@ -656,6 +749,10 @@ class FolderOrganizer:
         destination = Path(transaction.destination)
         try:
             if not os.path.lexists(destination):
+                if transaction.mode is FileActionMode.MOVE and source.is_file():
+                    # An undo that was cut short had already brought it back.
+                    transaction.executed, transaction.note = False, "Reverted"
+                    return
                 transaction.note = "Undo skipped: destination no longer exists"
                 return
             if transaction.mode is FileActionMode.MOVE:
@@ -663,7 +760,7 @@ class FolderOrganizer:
                     transaction.note = "Undo skipped: original location is occupied"
                     return
                 source.parent.mkdir(parents=True, exist_ok=True)
-                shutil.move(str(destination), str(source))
+                move_file(destination, source)
             else:
                 stat = destination.stat()
                 unchanged = (
@@ -729,6 +826,17 @@ class FolderOrganizer:
             if transaction.executed and transaction.mode is not FileActionMode.MOVE
         }
 
+    def _copies(self) -> dict[tuple[str, str], Path]:
+        """Copies and hard links that are still there: ``(source, folder) -> copy``."""
+        return {
+            (os.path.normcase(t.source), os.path.normcase(os.path.dirname(t.destination))): Path(
+                t.destination
+            )
+            for batch in self._read_journal()
+            for t in batch.transactions
+            if t.executed and t.mode is not FileActionMode.MOVE and os.path.lexists(t.destination)
+        }
+
     def _read_journal(self) -> list[OperationBatch]:
         """Load all journaled batches; a missing or corrupt file yields none.
 
@@ -781,9 +889,7 @@ class FolderOrganizer:
             "version": _JOURNAL_VERSION,
             "batches": [self._relative_batch(batch).to_dict() for batch in batches],
         }
-        temporary = self._journal_path.with_name(self._journal_path.name + ".tmp")
-        temporary.write_text(json.dumps(payload, ensure_ascii=False, indent=1), encoding="utf-8")
-        os.replace(temporary, self._journal_path)
+        write_text_safely(self._journal_path, json.dumps(payload, ensure_ascii=False, indent=1))
 
 
 def _is_absolute(path: str) -> bool:

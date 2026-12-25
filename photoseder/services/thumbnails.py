@@ -15,15 +15,19 @@ from __future__ import annotations
 
 import base64
 import io
+import threading
 from pathlib import Path
 
 from PIL import Image, ImageOps
 
 import photoseder.services.heic  # noqa: F401  (Pillow learns to open HEIC)
 from photoseder.domain.models import PhotoItem
+from photoseder.services.safe_files import replace_file
 
 CACHE_DIRNAME = ".photoseder_cache"
 THUMBNAIL_EDGE = 512
+#: Long edge of the small pictures in rows (days, folders, album pages).
+SMALL_EDGE = 190
 #: Long edge of the picture shown when photos are reviewed one by one.
 LARGE_EDGE = 1600
 
@@ -70,14 +74,23 @@ def jpeg_data_uri(data: bytes) -> str:
 class ThumbnailCache:
     """Creates and serves cached thumbnails for one project folder."""
 
-    def __init__(self, root: Path, edge: int = THUMBNAIL_EDGE, folder: str = "thumbs") -> None:
+    def __init__(
+        self,
+        root: Path,
+        edge: int = THUMBNAIL_EDGE,
+        folder: str = "thumbs",
+        source: ThumbnailCache | None = None,
+    ) -> None:
         """Bind the cache to a project folder.
 
         Args:
             root: Project folder.
             edge: Long edge of generated thumbnails in pixels.
             folder: Sub-folder of the cache; each size needs its own.
+            source: Cache of larger thumbnails to shrink, instead of decoding
+                the photos themselves.
         """
+        self._source = source
         self._root = root
         self._edge = edge
         self._directory = root / CACHE_DIRNAME / folder
@@ -95,11 +108,15 @@ class ThumbnailCache:
         if target.is_file():
             return target
         try:
-            image = load_upright_rgb(photo.absolute_path(self._root), self._edge)
+            larger = self._source.path_for(photo) if self._source is not None else None
+            image = load_upright_rgb(larger or photo.absolute_path(self._root), self._edge)
             self._directory.mkdir(parents=True, exist_ok=True)
             for stale in self._directory.glob(f"{photo.photo_id}_*.jpg"):
                 stale.unlink(missing_ok=True)
-            target.write_bytes(encode_jpeg(image, quality=82))
+            # A background thread may be making the same thumbnail right now.
+            partial = target.with_name(f"{target.name}.{threading.get_ident()}.part")
+            partial.write_bytes(encode_jpeg(image, quality=82))
+            replace_file(partial, target)
         except (OSError, ValueError):
             return None
         return target

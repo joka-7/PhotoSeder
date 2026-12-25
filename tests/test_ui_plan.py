@@ -2,25 +2,33 @@
 
 from __future__ import annotations
 
+import html
 from pathlib import Path
 
 import numpy as np
+import pytest
 from PIL import Image
 from streamlit.testing.v1 import AppTest
 
+from photoseder.domain.enums import FileActionMode, OrganizationStrategy
 from photoseder.services.labels import album_file_name
+from photoseder.ui.i18n import EN, HE
 
+LANGUAGE_TEXTS = {"he": HE, "en": EN}
 APP = Path(__file__).resolve().parents[1] / "photoseder" / "ui" / "app.py"
 
 
-def _open_app(folder: Path) -> AppTest:
-    """Run the app with ``folder`` opened."""
+def _open_app(folder: Path, language: str = "he", **start: str) -> AppTest:
+    """Run the app with ``folder`` opened; ``start`` is put in the session first."""
     rng = np.random.default_rng(3)
     for index in range(8):
         pixels = (rng.random((300, 450, 3)) * 255).astype("uint8")
         Image.fromarray(pixels).save(folder / f"p{index}.jpg")
     app = AppTest.from_file(str(APP), default_timeout=120)
     app.session_state["pending_open"] = str(folder)
+    app.session_state["lang"] = language
+    for key, value in start.items():
+        app.session_state[key] = value
     app.run()
     return app
 
@@ -136,20 +144,83 @@ def test_presets_move_the_sliders_and_undo_takes_back_a_choice(tmp_path: Path) -
     assert not app.exception and len(pipe.keepers()) == kept
 
 
+def _open_tab(app: AppTest, tab: str) -> None:
+    app.session_state["tabs:he"] = HE[tab]
+    app.run()
+
+
 def test_moving_files_asks_first(tmp_path: Path) -> None:
     # Arrange
     app = _open_app(tmp_path)
     names = {p.name for p in tmp_path.glob("*.jpg")}
+    _open_tab(app, "tab_organize")
 
     # Act
-    next(b for b in app.button if b.label == "לבצע").click().run()
+    app.button(key="task_day").click().run()
+    app.button(key="files_go").click().run()
 
     # Assert: nothing moved until the question is answered.
     assert not app.exception
     assert {p.name for p in tmp_path.glob("*.jpg")} == names
-    next(b for b in app.button if b.key == "confirm_yes").click().run()
+    app.button(key="confirm_yes").click().run()
     assert not app.exception
     assert not list(tmp_path.glob("*.jpg"))
+    assert any("הועברו" in message.value for message in app.success)
+
+    # And one button takes it back.
+    app.button(key="undo_files").click().run()
+    assert not app.exception
+    assert {p.name for p in tmp_path.glob("*.jpg")} == names
+
+
+def test_a_move_that_was_cut_short_can_be_finished(tmp_path: Path) -> None:
+    # Arrange: the user stops after two files.
+    app = _open_app(tmp_path)
+    pipe = app.session_state["pipeline"]
+    done: list[int] = []
+    pipe.execute_organization(
+        OrganizationStrategy.BY_DAY,
+        FileActionMode.MOVE,
+        progress=lambda n, total, name: done.append(n),
+        stop=lambda: len(done) == 2,
+    )
+    left = len(list(tmp_path.glob("*.jpg")))
+    assert left
+
+    # Act: every tab offers to finish.
+    app.run()
+    app.button(key="cut_resume").click().run()
+
+    # Assert
+    assert not app.exception
+    assert not list(tmp_path.glob("*.jpg"))
+    assert not [b for b in app.button if b.key == "cut_resume"]
+
+
+@pytest.mark.parametrize("language", ["he", "en"])
+def test_every_tab_explains_itself_and_every_task_opens(tmp_path: Path, language: str) -> None:
+    texts = LANGUAGE_TEXTS[language]
+
+    def explained(tab: str, name: str, **start: str) -> None:
+        app = _open_app(tmp_path, language, open_tab=tab, **start)
+        assert not app.exception, (tab, start)
+        assert any(html.escape(texts[f"help_{name}_t"]) in m.value for m in app.markdown), tab
+
+    explained("tab_cull", "cull")
+    explained("tab_album", "album")
+    explained("tab_studio", "studio")
+    explained("tab_organize", "organize")
+    for task in ("day", "cull", "names", "more"):
+        explained("tab_organize", "organize", file_task=task)
+
+
+def test_the_hint_is_about_the_open_tab(tmp_path: Path) -> None:
+    app = _open_app(tmp_path)
+
+    assert any(m.value == HE["hint_cull"] for m in app.markdown)
+    _open_tab(app, "tab_album")
+    assert any(m.value == HE["hint_name"] for m in app.markdown)
+    assert not any(m.value == HE["hint_cull"] for m in app.markdown)
 
 
 def test_nothing_kept_offers_a_way_out(tmp_path: Path) -> None:

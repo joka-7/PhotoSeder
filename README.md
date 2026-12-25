@@ -74,10 +74,10 @@ sidebar. Every setting has a help tooltip, and the **Guide** tab explains everyt
 
 | Tab | Function |
 |---|---|
-| 1 · Scan & cull | Statistics, filterable gallery, restore/reject, **one-by-one review** with keys (1 keep, 2 reject, 3 undo, arrows), lenient/normal/strict presets, step-by-step undo |
-| 2 · Folders & names | Set aside rejects, sort by day, event, type or album page, collect Best-Of, rename by date or with a name and number; move/copy/hard link, preview, confirmation, undo; write ratings and keywords to EXIF or `.xmp` |
-| 3 · Album | Name and size the album, get help reaching that number of photos (pinned photos are never dropped), then build everything or one event at a time |
-| 4 · Edit & export | Drag photos into order, click a photo where the crop must stay, captions, cover photo, layouts; export **PDF**, a portable folder or a single HTML file |
+| 1 · Choose photos | Statistics, filterable gallery, restore/reject, **one-by-one review** with keys (1 keep, 2 reject, 3 undo, arrows), lenient/normal/strict presets, step-by-step undo |
+| 2 · Tidy files (optional) | Split into days, set rejects aside, give names, or sort by event, type or album page; shows the photos of every folder first, reports progress, can be stopped, finished later and undone; write ratings and keywords to EXIF or `.xmp` |
+| 3 · The album | Name and size the album, see its photos day by day and click them in or out (pinned photos are never dropped), then build everything or one event at a time |
+| 4 · Edit and save | Drag photos into order, click a photo where the crop must stay, captions, cover photo, layouts; export **PDF**, a portable folder or a single HTML file |
 
 **Repeated photos.** Near-identical shots are grouped and only the best one is kept. By default only
 photos taken within the *burst window* are compared; *Find look-alikes even when taken far apart*

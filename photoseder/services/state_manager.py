@@ -28,6 +28,7 @@ from pathlib import Path, PureWindowsPath
 
 from photoseder.domain.models import IMAGE_EXTENSIONS, Fingerprint, PhotoItem, ProjectState
 from photoseder.services.interfaces import ScanDiff
+from photoseder.services.safe_files import write_text_safely
 
 STATE_FILENAME = ".photoseder_state.json"
 #: Empty file that marks a folder as an exported album: its images are copies
@@ -114,12 +115,9 @@ class JsonStateStore:
         """
         state.updated_at = datetime.now()
         path = self.state_path(state.root)
-        temporary = path.with_name(path.name + ".tmp")
-        temporary.write_text(
-            json.dumps(state.to_dict(), ensure_ascii=False, separators=(",", ":")),
-            encoding="utf-8",
+        write_text_safely(
+            path, json.dumps(state.to_dict(), ensure_ascii=False, separators=(",", ":"))
         )
-        os.replace(temporary, path)
 
     def discover(self, root: Path, excluded: set[str]) -> dict[str, Fingerprint]:
         """Find image files under ``root`` recursively.

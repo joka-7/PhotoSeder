@@ -140,6 +140,19 @@ def card_html(
     )
 
 
+def help_html(name: str, title: str, status: str, text: str, steps: list[str]) -> str:
+    """The explanation on top of a tab: a drawing, what the tab is for, and what to do."""
+    items = "".join(
+        f'<li><span class="ps-g-num">{number}</span><span>{escape(step)}</span></li>'
+        for number, step in enumerate(steps, start=1)
+    )
+    return (
+        f'<div class="ps-help"><img src="{drawing_uri(name)}" alt=""><div>'
+        f"<h3>{escape(title)} <em>{escape(status)}</em></h3>"
+        f"<p>{escape(text)}</p><ol>{items}</ol></div></div>"
+    )
+
+
 def slide_html(name: str, title: str, text: str, index: int, count: int) -> str:
     """One slide of the opening tour, with dots that show how far along it is."""
     dots = "".join(f'<i class="{"on" if n == index else ""}"></i>' for n in range(count))

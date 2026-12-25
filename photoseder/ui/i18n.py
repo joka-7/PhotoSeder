@@ -47,8 +47,6 @@ EN: dict[str, str] = {
     "scan_nochange": "Nothing changed in the folder. All {n} photos were checked again with your settings.",
     "enter_folder": "Enter the path of a folder that contains photos.",
     "cannot_open": "Cannot open folder: {error}",
-    "looking": "Looking for photos...",
-    "analyzing": "Analyzing {done}/{total}: {name}",
     "scan_done": "Scan complete: {parts}.",
     "scan_moved": "{n} re-linked",
     "scan_removed": "{n} no longer on disk",
@@ -123,17 +121,12 @@ EN: dict[str, str] = {
     ),
     "settings_foot": "Changes apply instantly: scores are recalculated from saved measurements.",
     # ------------------------------------------------------------ tab names
-    "tab_cull": "1 · Scan & cull",
-    "tab_organize": "2 · Folders & names",
-    "tab_album": "3 · Album",
-    "tab_studio": "4 · Edit & export",
+    "tab_cull": "1 · Choose photos",
+    "tab_organize": "2 · Tidy files (optional)",
+    "tab_album": "3 · The album",
+    "tab_studio": "4 · Edit and save",
     "tab_guide": "Guide",
     # --------------------------------------------------------------- tab 1
-    "cull_intro": (
-        "Here you see what PhotoSeder decided. Photos that are blurry, badly exposed or "
-        "repeats are set aside as **rejected**; the rest are **kept**. You always have the "
-        "last word: reject or restore any photo."
-    ),
     "total": "Total photos",
     "total_help": "Every photo found in the folder.",
     "keepers": "Kept",
@@ -241,14 +234,9 @@ EN: dict[str, str] = {
     "prob_repeat": "Repeat",
     "prob_low_res": "Too small to print",
     # --------------------------------------------------------------- tab 2
-    "org_intro": (
-        "Turn the decisions into real folders on disk. **Always press Preview first** — it "
-        "shows exactly what would happen and changes nothing. Moving, copying and renaming can be "
-        "undone. Writing ratings into the files (at the bottom) cannot."
-    ),
-    "org_header": "Sort photos into folders",
+    "org_header": "What to do with the files?",
     "strategy": "What to do",
-    "mode": "How to move the files",
+    "mode": "What to do with the original file",
     "nav_title": "Work folder by folder",
     "nav_text": "After sorting the photos into day folders, open one folder at a time and go through the steps for it.",
     "nav_at_home": "You are in the main folder. It has {n} sub-folders with photos.",
@@ -269,13 +257,12 @@ EN: dict[str, str] = {
         "Off: a face is flagged only when no eye is found at all, which allows slightly closed eyes. "
         "On: one visible eye is not enough."
     ),
-    "st_day": "Step 0: sort into day folders",
+    "st_day": "Folders by day",
     "st_day_help": (
-        "Do this first when you have many photos. Puts every photo, good or bad, in a folder named after "
-        "the day it was taken, like `2026-10-15`. Then open the folders one by one from the sidebar. "
-        "Turn on renaming to give the files clear time names."
+        "Every photo, also a rejected one, goes into a folder named after the day it was "
+        "taken, such as `2026-10-15`."
     ),
-    "st_cull": "Set aside the rejected photos",
+    "st_cull": "Setting the rejected photos aside",
     "st_cull_help": (
         "Moves rejected photos into `_Rejected_Quality` (blurry, dark, bright) and "
         "`_Rejected_Duplicates` (repeats). The kept photos stay where they are."
@@ -311,13 +298,8 @@ EN: dict[str, str] = {
         "Move is the usual choice. Copy is the safest for a first try. A hard link looks "
         "like a second copy but takes no extra space. Renaming always renames in place."
     ),
-    "mode_fixed_rename": "Renaming always happens in place, so the file action does not apply.",
-    "mode_cull_note": (
-        "Setting aside normally uses Move; with Copy or Hard link the rejected photos "
-        "also stay in the main folder."
-    ),
     "mode_safe": "Existing files are never overwritten; a clash gets a `_1` ending.",
-    "options": "Options",
+    "options": "Options (you can leave them alone)",
     "limit_on": "Limit the number of photos per folder",
     "limit_on_help": (
         "Stops a folder from getting too many photos. Only the best-scoring photos go in; "
@@ -354,24 +336,10 @@ EN: dict[str, str] = {
     "compare_gone": "This photo is not part of a burst with a kept photo any more.",
     "rename_keep": "Keep the old name at the end",
     "rename_keep_help": "Makes `2026-10-15_09-30-12_IMG_1234.jpg` instead.",
-    "preview_btn": "Preview (changes nothing)",
-    "run_btn": "Do it",
-    "undo_btn": "Undo last action",
-    "undo_help": "Reverses the most recent action using the saved journal.",
-    "nothing_to_do": "Nothing to do: everything is already in place.",
-    "done_flash": "{name}: {n} file(s) processed{extra}.",
-    "done_skipped": ", {n} skipped (see the notes)",
+    "undo_btn": "Take back the last action",
+    "nothing_to_do": "Nothing to move here: the files this option is about are already in place.",
     "undone_flash": "Undone: {name} ({n} file(s) restored{extra}).",
     "undone_stuck": ", {n} could not be restored",
-    "dry_nothing": "Preview: nothing to do — everything is already in place.",
-    "dry_title": "**Preview: {n} planned action(s).** Nothing has changed on disk yet.",
-    "col_action": "What happens",
-    "col_source": "File now",
-    "col_dest": "Will be at",
-    "col_note": "Note",
-    "action_move": "move / rename",
-    "action_copy": "copy",
-    "action_hardlink": "hard link",
     "exif_header": "Write ratings and tags into the files (EXIF)",
     "exif_text": (
         "Writes the star rating, and the keywords type, quality level and event, inside each "
@@ -381,7 +349,6 @@ EN: dict[str, str] = {
     ),
     "exif_btn": "Write ratings and tags",
     "exif_progress": "Writing...",
-    "exif_item": "Tagging {done}/{total}: {name}",
     "exif_written": "Written",
     "exif_skipped": "Skipped (not JPEG)",
     "exif_failed": "Failed",
@@ -395,13 +362,7 @@ EN: dict[str, str] = {
         "files saved next to the photos: they work for every format (HEIC, PNG, RAW), leave the "
         "photos untouched and are read by Lightroom, Bridge and digiKam."
     ),
-    "failures": "Failures",
     # --------------------------------------------------------------- tab 3
-    "album_intro": (
-        "Optional. Builds a photo album from the kept photos, in time order. Wide photos "
-        "of high quality and size get a full page; other photos share pages. The result "
-        "is edited in tab 4."
-    ),
     "no_keepers": "There are no kept photos yet. Scan a folder and review it in tab 1.",
     "max_page": "Most photos per page",
     "max_page_help": "Between 1 and 12. Pages with 4 or more photos use only snapshots of people or everyday scenes; other photos stay at 3. Fewer photos per page means bigger photos.",
@@ -470,8 +431,6 @@ EN: dict[str, str] = {
     "crop": "Crop photos to fill their frame",
     "crop_help": "Off: whole photos are shown with white space around them.",
     "cover": "Add a cover page",
-    "rename_header": "Change photo names",
-    "rename_text": "Give a photo a name you choose, or name a whole group: a name and a running number.",
     "rename_mode": "What to rename",
     "rename_mode_one": "One photo",
     "rename_mode_many": "Many photos",
@@ -487,7 +446,6 @@ EN: dict[str, str] = {
     "rename_col_new": "New name",
     "rename_more": "And {n} more.",
     "rename_btn": "Rename",
-    "rename_done": "{n} files renamed.",
     "spreads": "Show two pages together",
     "spreads_help": "Like an open book: two pages side by side on the screen. Printing is not affected.",
     "lone_first": "First page alone",
@@ -495,7 +453,6 @@ EN: dict[str, str] = {
     "fit_unit": "Choose by",
     "fit_unit_day": "Whole days",
     "fit_unit_event": "Parts of a day",
-    "event_col": "Part of a day",
     "export_btn": "Single file (HTML)",
     "rendering": "Building the album...",
     "export_failed": "Export failed: {error}",
@@ -539,21 +496,24 @@ EN: dict[str, str] = {
     # --------------------------------------------------------------- guide
     # ---------------------------------------------------------------- plan
     "plan_header": "1 · Name and size",
-    "fit_header": "2 · How many photos to pick",
+    "fit_header": "2 · The photos that go in",
     "build_header": "3 · Build the pages",
     "plan_summary": "{pages} x {per} photos = {needed} photos needed. Kept so far: {kept}.",
-    "plan_next_fit": "Next: the section below helps you reach that number.",
-    "fit_needs_plan": "First set the album size above.",
+    "plan_next_fit": "Now decide which photos go in, right below.",
+    "fit_needs_plan": (
+        "These are the photos you kept. Set the size of the album above, and we will say how "
+        "many of them fit."
+    ),
     "fit_mode": "How do you want to choose?",
     "fit_mode_days": "By days",
     "fit_mode_quality": "By photo quality",
-    "fit_days_help": "Decide how many photos to keep from each day. The best photos of the day stay.",
-    "day_col": "Day",
-    "day_now": "Kept now",
-    "day_max": "Photos it has",
+    "fit_days_help": (
+        "These are the photos in the album now, day by day. A click takes a photo out. Next to "
+        "each day you can type how many to keep, and the best of that day are chosen."
+    ),
     "day_keep": "Keep",
     "day_total": "You chose {total} photos. The album needs {target}.",
-    "day_apply": "Use these numbers",
+    "day_apply": "Pick by these numbers",
     "fit_nothing": "Nothing to suggest: the number of photos already fits the plan.",
     "pin_btn": "Pin",
     "pin_help": "Keep this photo by hand: it is never dropped automatically, even when the album is trimmed to size.",
@@ -588,12 +548,6 @@ EN: dict[str, str] = {
     "prog_fit": "Count fits",
     "prog_album": "Album built",
     "prog_export": "Exported",
-    "next_name": "Next: give the album a name in tab 3.",
-    "next_plan": "Next: choose the number of pages and photos per page in tab 3.",
-    "next_fit": "Next: match the number of kept photos to your plan, in tab 3.",
-    "next_album": "Next: build the album in tab 3.",
-    "next_export": "Next: export the album in tab 4.",
-    "next_done": "All steps are done. You can still change anything.",
     "gphotos_btn": "Get photos from Google Photos",
     "gphotos_title": "Photos from Google Photos",
     "gp_tab_1": "1 · Choose a way",
@@ -657,7 +611,10 @@ EN: dict[str, str] = {
     "review_back": "Previous",
     "review_forward": "Next",
     "review_end": "That was the last photo. You can close this window.",
-    "confirm_move": "{n} files will be moved or renamed on your disk. You can undo it afterwards.",
+    "confirm_move": (
+        "{n} files will move into the new folders. It can take a few minutes, and you will see "
+        "how far it is. Everything can be put back afterwards."
+    ),
     "confirm_copy": "{n} files will be copied. The originals stay. You can undo it afterwards.",
     "confirm_hardlink": "{n} hard links will be made. The originals stay. You can undo it afterwards.",
     "confirm_rename": "{n} files will be renamed on your disk. You can undo it afterwards.",
@@ -665,7 +622,6 @@ EN: dict[str, str] = {
     "confirm_rebuild": 'The album already has {n}. Building it again replaces them, including changes you made by hand. "Undo last choice" brings them back.',
     "rebuild_btn": "Build again",
     "prog_cull": "Photos picked",
-    "next_cull": "Next: keep some photos in tab 1.",
     "arrange_help": "Drag a photo to change the order. Click a photo on the spot that must stay visible when it is cropped.",
     "caption_field": "Caption (printed on the photo)",
     "photo_menu": "More",
@@ -677,7 +633,7 @@ EN: dict[str, str] = {
     "bleed_help": "For print shops that ask for bleed: every page is 3 mm larger on each side.",
     "missing_files": "{n} photos in the album are no longer on the disk. They will be empty frames.",
     "missing_list": "Which ones",
-    "export_pdf_btn": "Export PDF",
+    "export_pdf_btn": "Save as PDF",
     "export_pdf_help": "One page per album page, ready for printing. Made by the Edge or Chrome on this computer. Your photos are not sent anywhere.",
     "export_html_help": "One file that opens in any browser.",
     "pdf_saved": "The PDF was saved to `{path}`.",
@@ -730,7 +686,7 @@ EN: dict[str, str] = {
     "guide": """
 ### Would you rather work one day at a time?
 
-In tab 2, *sort into day folders* splits the photos by day. Then use **Work folder by folder** in the
+In tab 2, *Split into days* gives every day its own folder. Then use **Work folder by folder** in the
 sidebar: open one day, scan and cull it, and press *Next*.
 
 ### How do I plan an album?
@@ -742,16 +698,16 @@ When the album is built, *Sort into folders by album page* gives every page its 
 
 ### What does each tab do?
 
-**1 · Scan & cull.** The scan measures each photo. Then you see numbers and a gallery.
+**1 · Choose photos.** The scan measures each photo. Then you see numbers and a gallery.
 **One by one** shows a large photo at a time: 1 keeps, 2 rejects, 3 undoes, the arrows move. Use the
 filters to look at rejected photos and restore the ones that were rejected by mistake.
 
-**2 · Folders & names.** Moves, copies or renames files on disk. Always start with *Preview*.
-*Undo* reverses the last action.
+**2 · Tidy files.** Optional. Sorts the files into folders or gives them names. You see how it will look
+before anything moves, and one button takes the last action back.
 
-**3 · Album.** Builds album pages from the kept photos. Optional.
+**3 · The album.** Shows the photos day by day and builds album pages from them.
 
-**4 · Edit & export.** Drag photos into order, click a photo where the crop must stay, write captions,
+**4 · Edit and save.** Drag photos into order, click a photo where the crop must stay, write captions,
 choose a cover photo, and export a PDF.
 
 ### How are photos scored?
@@ -840,6 +796,162 @@ Google Takeout saves next to the photo, then at a date in the file name, and onl
 - Undo keeps working after you move or rename the main folder itself.
 - Writing ratings into the files (EXIF) cannot be undone. The picture itself is never changed.
 """,
+    # ------------------------------------------- long work, tasks, help on each tab
+    "job_scan": "Reading your photos",
+    "job_move": "Moving the files",
+    "job_copy": "Copying the files",
+    "job_hardlink": "Making the links",
+    "job_rename": "Renaming the files",
+    "job_resume": "Finishing what was cut short",
+    "job_undo": "Putting the files back",
+    "job_count": "{done} of {total}",
+    "job_minutes": "about {n} more minutes",
+    "job_soon": "almost there",
+    "job_starting": "Starting…",
+    "job_wait": (
+        "Working on it. There is nothing to press: the screen comes back by itself when this "
+        "is done. Just keep the window open."
+    ),
+    "job_stop": "Stop here",
+    "job_stopping": "Stopping…",
+    "cut_text": (
+        "**The last file action was cut short.** {done} of {total} files were handled. No "
+        "photo was lost. What now?"
+    ),
+    "cut_resume": "Finish the {n} that are left",
+    "cut_undo": "Put everything back",
+    "cut_leave": "Leave it like this",
+    "cut_left": "Fine, the files stay where they are now.",
+    "files_done_short": "Done.",
+    "files_some_failed": "{n} file(s) were not handled. See tab 2.",
+    "files_failed": "Files that were not handled ({n})",
+    "files_move": "✓ {n} files were moved into {folders} folder(s), inside `{where}`.",
+    "files_copy": (
+        "✓ {n} files were copied into {folders} folder(s), inside `{where}`. The originals stayed."
+    ),
+    "files_hardlink": (
+        "✓ {n} links were made in {folders} folder(s), inside `{where}`. The originals stayed."
+    ),
+    "files_renamed": "✓ {n} files got a new name.",
+    "files_next_day": (
+        "You can go on here with all the photos together, or open one day at a time in the "
+        'sidebar, under "Work folder by folder".'
+    ),
+    "undo_what": "{name}, {n} files, {when}",
+    "task_day_t": "Split into days",
+    "task_day_d": "A folder for each day you took photos. Good for a trip. **All** photos go in.",
+    "task_cull_t": "Set the bad ones aside",
+    "task_cull_d": "Photos rejected in tab 1 move to a side folder. They are **not** deleted.",
+    "task_names_t": "Give names",
+    "task_names_d": "Instead of `IMG_1234`: a name you choose and a number, or the date and time.",
+    "task_more_t": "More options",
+    "task_more_d": (
+        "Folders by event, by type or by album page, collecting the best, and writing stars "
+        "into the files."
+    ),
+    "task_pick": "Choose this",
+    "task_picked": "✓ Chosen",
+    "task_none": "You do not have to choose anything. Want an album? Go straight to tab 3.",
+    "names_how": "Which name?",
+    "names_own": "A name I choose",
+    "names_own_d": "For example Paris_001, Paris_002, or a special name for one photo.",
+    "names_date": "The date and time it was taken",
+    "names_date_d": (
+        "For example `2026-10-15_09-30-12.jpg`. The files are then always in time order."
+    ),
+    "more_how": "What to do?",
+    "exif_short": "So that other programs see the stars too.",
+    "will_move": (
+        "**{n} files will move into {folders} folder(s).** No photo is deleted, and everything "
+        "can be put back."
+    ),
+    "will_copy": "**{n} files will be copied into {folders} folder(s).** The originals stay.",
+    "will_hardlink": "**{n} links will be made in {folders} folder(s).** The originals stay.",
+    "will_rename": (
+        "**{n} files will get a new name.** They stay in the same folder, and the names can be "
+        "put back."
+    ),
+    "will_names": (
+        'Names change to the date and time of the photo. Rather not? Turn it off under "Options".'
+    ),
+    "will_look": "This is how it will look:",
+    "do_move": "Move {n} files",
+    "do_copy": "Copy {n} files",
+    "do_hardlink": "Make {n} links",
+    "do_rename": "Rename {n} files",
+    "confirm_yes": "Yes, start",
+    "folder_main": "The main folder",
+    "folder_files": "{n} files",
+    "folder_names": "For example: {old} → {new}",
+    "folders_more": "{n} more folders",
+    "help_cull_t": "Choose which photos are worth keeping",
+    "help_cull_s": "Start here",
+    "help_cull_d": (
+        "The computer has already gone through all the photos and set aside the blurry, dark "
+        "and repeated ones. Now you go over it and correct. No file is moved or deleted here."
+    ),
+    "help_cull_1": "Scroll down to see the photos. A red frame means rejected.",
+    "help_cull_2": 'Do not agree? Press "Reject" or "Restore" under the photo.',
+    "help_cull_3": "When you are happy, go on to the album. Your choices are saved by themselves.",
+    "help_organize_t": "Tidy the files on the computer",
+    "help_organize_s": "Optional",
+    "help_organize_d": (
+        "Here you can sort the photos into folders and name them. An album does not need it: "
+        "if an album is all you want, skip to tab 3."
+    ),
+    "help_organize_1": "Choose one of the options below.",
+    "help_organize_2": "See how the folders will look. Up to here nothing has moved.",
+    "help_organize_3": "Press the green button. Changed your mind? One button puts it all back.",
+    "help_album_t": "Build the album",
+    "help_album_s": "The album is made here",
+    "help_album_d": (
+        "Say how big the album is, see which photos go in, and the pages build themselves."
+    ),
+    "help_album_1": "Name and size: how many pages, and how many photos on a page.",
+    "help_album_2": "The photos, day by day. A click takes a photo out or puts it in.",
+    "help_album_3": "Press build, and see the pages.",
+    "help_studio_t": "Give the album its final form",
+    "help_studio_s": "The last step",
+    "help_studio_d": (
+        "Go page by page, fix what you do not like, and save a PDF file for the print shop."
+    ),
+    "help_studio_1": "Browse the pages. Drag a photo to change the order.",
+    "help_studio_2": "Click a photo at the spot that must stay in the frame, and write a caption.",
+    "help_studio_3": "At the bottom press save PDF. The file is saved in the photo folder.",
+    "hint_cull": "**Now:** go over the photos below. Finished? Go on to the album.",
+    "hint_cull_none": (
+        "**Now:** no photo is kept yet. Restore some photos, or choose a more lenient level in "
+        "the sidebar."
+    ),
+    "hint_organize": "**Now:** choose what to do with the files, or skip. This tab is optional.",
+    "hint_name": "**Now:** type a name for the album.",
+    "hint_plan": (
+        '**Now:** choose how many pages and how many photos on a page, and press "Save the plan".'
+    ),
+    "hint_fit": (
+        "**Now:** in part 2 decide which photos go in, until the number matches the size of "
+        "the album."
+    ),
+    "hint_album": "**Now:** everything is ready. Press build in part 3.",
+    "hint_built": "**The album is built.** The pages are below. Go on to editing and saving.",
+    "hint_no_album": "**There is no album to edit yet.** Build it first.",
+    "hint_export": "**Now:** go over the pages, and at the end save a PDF below.",
+    "hint_done": "**The file is saved.** You can still change anything and save again.",
+    "hint_guide": (
+        "All the explanations in one place. The button on each card goes straight to the step."
+    ),
+    "hint_to_album": "To the album",
+    "hint_to_studio": "To editing and saving",
+    "day_in": "{n} in the album, of {total}",
+    "day_all": "See all {n} photos of this day, also the ones left out",
+    "day_less": "Show less",
+    "pick_add": "click to put it in the album",
+    "pick_drop": "click to take it out of the album",
+    "pages_title": "The pages that were built",
+    "page_edit": "Page {n} · edit",
+    "pages_more": "{n} more pages",
+    "hint_album_none": "**No photo is kept yet,** so there is nothing to build from. First choose photos.",
+    "hint_to_photos": "To the photos",
 }
 
 HE: dict[str, str] = {
@@ -874,8 +986,6 @@ HE: dict[str, str] = {
     "scan_nochange": "שום דבר לא השתנה בתיקייה. כל {n} התמונות נבדקו שוב לפי ההגדרות שלכם.",
     "enter_folder": "הכניסו נתיב של תיקייה שיש בה תמונות.",
     "cannot_open": "אי אפשר לפתוח את התיקייה: {error}",
-    "looking": "מחפש תמונות...",
-    "analyzing": "מנתח {done}/{total}: {name}",
     "scan_done": "הסריקה הסתיימה: {parts}.",
     "scan_moved": "{n} חוברו מחדש",
     "scan_removed": "{n} כבר לא קיימות בתיקייה",
@@ -941,17 +1051,12 @@ HE: dict[str, str] = {
     ),
     "settings_foot": "שינויים מוחלים מיד: הציונים מחושבים מחדש מתוך מדידות שנשמרו.",
     # ------------------------------------------------------------ tab names
-    "tab_cull": "1 · סריקה וניפוי",
-    "tab_organize": "2 · תיקיות ושמות",
-    "tab_album": "3 · אלבום",
-    "tab_studio": "4 · עריכה וייצוא",
+    "tab_cull": "1 · בחירת תמונות",
+    "tab_organize": "2 · סידור קבצים (לא חובה)",
+    "tab_album": "3 · האלבום",
+    "tab_studio": "4 · עריכה ושמירה",
     "tab_guide": "הסבר",
     # --------------------------------------------------------------- tab 1
-    "cull_intro": (
-        "כאן רואים מה PhotoSeder החליט. תמונות מטושטשות, עם חשיפה גרועה או חוזרות מופרדות "
-        "הצידה כ**נפסלו**, והשאר **נבחרו**. המילה האחרונה תמיד שלכם: אפשר לפסול או "
-        "להחזיר כל תמונה."
-    ),
     "total": "סה״כ תמונות",
     "total_help": "כל התמונות שנמצאו בתיקייה.",
     "keepers": "נבחרו",
@@ -1058,14 +1163,9 @@ HE: dict[str, str] = {
     "prob_repeat": "חוזרת",
     "prob_low_res": "קטנה מדי להדפסה",
     # --------------------------------------------------------------- tab 2
-    "org_intro": (
-        "כאן הופכים את ההחלטות לתיקיות אמיתיות בדיסק. **תמיד לחצו קודם על תצוגה מקדימה** — "
-        "היא מראה בדיוק מה יקרה ולא משנה כלום. העברה, העתקה ושינוי שם אפשר "
-        "לבטל. כתיבת דירוג לתוך הקבצים (בתחתית הלשונית) אי אפשר לבטל."
-    ),
-    "org_header": "מיון תמונות לתיקיות",
+    "org_header": "מה לעשות עם הקבצים?",
     "strategy": "מה לעשות",
-    "mode": "איך להעביר את הקבצים",
+    "mode": "מה לעשות עם הקובץ המקורי",
     "nav_title": "עבודה תיקייה אחרי תיקייה",
     "nav_text": "אחרי שמיינתם את התמונות לתיקיות לפי ימים, פותחים תיקייה אחת בכל פעם ועוברים עליה בשלבים.",
     "nav_at_home": "אתם בתיקייה הראשית. יש בה {n} תתי־תיקיות עם תמונות.",
@@ -1086,13 +1186,9 @@ HE: dict[str, str] = {
         "כבוי: פנים מסומנים רק כשלא נמצאה אף עין, וכך עיניים עצומות קצת לא נתפסות. "
         "דלוק: עין אחת גלויה לא מספיקה."
     ),
-    "st_day": "שלב 0: מיון לתיקיות לפי ימים",
-    "st_day_help": (
-        "כדאי להתחיל בזה כשיש הרבה תמונות. שם כל תמונה, טובה או לא, בתיקייה על שם היום שבו צולמה, "
-        "כמו `2026-10-15`. אחר כך פותחים את התיקיות אחת אחת מסרגל הצד. "
-        "הפעילו שינוי שמות כדי לתת לקבצים שמות זמן ברורים."
-    ),
-    "st_cull": "הפרדת התמונות שנפסלו",
+    "st_day": "חלוקה לתיקיות לפי ימים",
+    "st_day_help": "כל תמונה, גם אם נפסלה, נכנסת לתיקייה על שם היום שבו צולמה, למשל `2026-10-15`.",
+    "st_cull": "הוצאת התמונות שנפסלו",
     "st_cull_help": (
         "מעביר את התמונות שנפסלו לתיקיות `_Rejected_Quality` (מטושטשות, כהות, בהירות) ו־"
         "`_Rejected_Duplicates` (חוזרות). התמונות שנבחרו נשארות במקום."
@@ -1123,12 +1219,8 @@ HE: dict[str, str] = {
         "העברה היא הבחירה הרגילה. העתקה היא הבטוחה ביותר לניסיון ראשון. קישור קשיח נראה "
         "כמו עותק שני אבל לא תופס מקום. שינוי שם תמיד מתבצע במקום."
     ),
-    "mode_fixed_rename": "שינוי שם תמיד מתבצע במקום, אז סוג הפעולה על הקבצים לא משפיע.",
-    "mode_cull_note": (
-        "הפרדה רגילה משתמשת בהעברה. בהעתקה או בקישור קשיח התמונות שנפסלו נשארות גם בתיקייה הראשית."
-    ),
     "mode_safe": "קבצים קיימים אף פעם לא נדרסים; במקרה של התנגשות השם מקבל `_1` בסוף.",
-    "options": "אפשרויות",
+    "options": "אפשרויות (לא חייבים לגעת)",
     "limit_on": "הגבלת מספר התמונות בכל תיקייה",
     "limit_on_help": (
         "מונע מתיקייה להתמלא ביותר מדי תמונות. נכנסות רק התמונות עם הציון הגבוה ביותר, "
@@ -1161,24 +1253,10 @@ HE: dict[str, str] = {
     "compare_gone": "התמונה הזאת כבר לא חלק מרצף שיש בו תמונה שנשארה.",
     "rename_keep": "להשאיר את השם הישן בסוף",
     "rename_keep_help": "ייצור `2026-10-15_09-30-12_IMG_1234.jpg` במקום.",
-    "preview_btn": "תצוגה מקדימה (לא משנה כלום)",
-    "run_btn": "לבצע",
-    "undo_btn": "ביטול הפעולה האחרונה",
-    "undo_help": "מחזיר את מה שהפעולה האחרונה עשתה, לפי יומן שנשמר.",
-    "nothing_to_do": "אין מה לעשות: הכול כבר במקום.",
-    "done_flash": "{name}: טופלו {n} קבצים{extra}.",
-    "done_skipped": ", {n} דולגו (ראו את ההערות)",
+    "undo_btn": "להחזיר את הפעולה האחרונה",
+    "nothing_to_do": "אין כאן מה להזיז: הקבצים שמתאימים לאפשרות הזאת כבר במקום.",
     "undone_flash": "בוטל: {name} ({n} קבצים הוחזרו{extra}).",
     "undone_stuck": ", {n} לא ניתן היה להחזיר",
-    "dry_nothing": "תצוגה מקדימה: אין מה לעשות — הכול כבר במקום.",
-    "dry_title": "**תצוגה מקדימה: {n} פעולות מתוכננות.** עדיין לא השתנה כלום בדיסק.",
-    "col_action": "מה יקרה",
-    "col_source": "הקובץ עכשיו",
-    "col_dest": "יהיה ב־",
-    "col_note": "הערה",
-    "action_move": "העברה / שינוי שם",
-    "action_copy": "העתקה",
-    "action_hardlink": "קישור קשיח",
     "exif_header": "כתיבת דירוג ותגיות לתוך הקבצים (EXIF)",
     "exif_text": (
         "כותב את דירוג הכוכבים ואת התגיות סוג, רמת איכות ואירוע לתוך כל קובץ JPEG, כך ש־"
@@ -1187,7 +1265,6 @@ HE: dict[str, str] = {
     ),
     "exif_btn": "כתיבת דירוג ותגיות",
     "exif_progress": "כותב...",
-    "exif_item": "מתייג {done}/{total}: {name}",
     "exif_written": "נכתבו",
     "exif_skipped": "דולגו (לא JPEG)",
     "exif_failed": "נכשלו",
@@ -1201,12 +1278,7 @@ HE: dict[str, str] = {
         "ליד התמונות: הם עובדים לכל סוג (HEIC, PNG, RAW), לא נוגעים בתמונות עצמן, ו-Lightroom, "
         "Bridge ו-digiKam קוראים אותם."
     ),
-    "failures": "כשלונות",
     # --------------------------------------------------------------- tab 3
-    "album_intro": (
-        "לא חובה. בונה אלבום מהתמונות שנבחרו, לפי סדר הזמן. תמונות לרוחב באיכות גבוהה "
-        "ובגודל טוב מקבלות עמוד שלם, ואחרות חולקות עמודים. את התוצאה עורכים בלשונית 4."
-    ),
     "no_keepers": "עדיין אין תמונות שנבחרו. סרקו תיקייה ועברו עליה בלשונית 1.",
     "max_page": "מספר מרבי של תמונות בעמוד",
     "max_page_help": "בין 1 ל־12. עמודים עם 4 תמונות או יותר מורכבים רק מצילומי אנשים וחיי יום־יום; שאר התמונות נשארות עד 3. פחות תמונות בעמוד = תמונות גדולות יותר.",
@@ -1275,8 +1347,6 @@ HE: dict[str, str] = {
     "crop": "לחתוך תמונות כדי למלא את המסגרת",
     "crop_help": "כבוי: מוצגת התמונה כולה עם רווח לבן סביבה.",
     "cover": "להוסיף עמוד שער",
-    "rename_header": "שינוי שמות של תמונות",
-    "rename_text": "אפשר לתת לתמונה אחת שם לפי בחירתכם, או לתת שם לקבוצה שלמה: שם ומספר רץ.",
     "rename_mode": "מה לשנות",
     "rename_mode_one": "תמונה אחת",
     "rename_mode_many": "הרבה תמונות",
@@ -1292,7 +1362,6 @@ HE: dict[str, str] = {
     "rename_col_new": "השם החדש",
     "rename_more": "ועוד {n}.",
     "rename_btn": "לשנות שמות",
-    "rename_done": "שונו שמות של {n} קבצים.",
     "spreads": "להציג שני עמודים יחד",
     "spreads_help": "כמו ספר פתוח: שני עמודים זה ליד זה במסך. ההדפסה לא משתנה.",
     "lone_first": "העמוד הראשון לבד",
@@ -1300,7 +1369,6 @@ HE: dict[str, str] = {
     "fit_unit": "לבחור לפי",
     "fit_unit_day": "ימים שלמים",
     "fit_unit_event": "חלקי יום",
-    "event_col": "חלק מהיום",
     "export_btn": "קובץ אחד (HTML)",
     "rendering": "בונה את האלבום...",
     "export_failed": "הייצוא נכשל: {error}",
@@ -1344,21 +1412,21 @@ HE: dict[str, str] = {
     # --------------------------------------------------------------- guide
     # ---------------------------------------------------------------- plan
     "plan_header": "א · שם וגודל",
-    "fit_header": "ב · כמה תמונות לבחור",
+    "fit_header": "ב · התמונות שנכנסות",
     "build_header": "ג · בניית העמודים",
     "plan_summary": "{pages} × {per} תמונות = {needed} תמונות. נשארו עד עכשיו: {kept}.",
-    "plan_next_fit": "הצעד הבא: החלק הבא כאן למטה עוזר להגיע למספר הזה.",
-    "fit_needs_plan": "קודם קובעים את גודל האלבום למעלה.",
+    "plan_next_fit": "עכשיו מחליטים אילו תמונות נכנסות, כאן למטה.",
+    "fit_needs_plan": "אלה התמונות שנשארו. קבעו למעלה את גודל האלבום, ונגיד כמה מהן נכנסות.",
     "fit_mode": "איך רוצים לבחור?",
     "fit_mode_days": "לפי ימים",
     "fit_mode_quality": "לפי איכות התמונות",
-    "fit_days_help": "מחליטים כמה תמונות להשאיר מכל יום. התמונות הטובות ביותר של היום נשארות.",
-    "day_col": "יום",
-    "day_now": "נשארו עכשיו",
-    "day_max": "יש ביום הזה",
+    "fit_days_help": (
+        "אלה התמונות שבאלבום עכשיו, יום אחרי יום. לחיצה על תמונה מוציאה אותה. ליד כל יום אפשר "
+        "לכתוב כמה תמונות להשאיר, והטובות ביותר של היום נבחרות."
+    ),
     "day_keep": "להשאיר",
     "day_total": "בחרתם {total} תמונות. האלבום צריך {target}.",
-    "day_apply": "להשתמש במספרים האלה",
+    "day_apply": "לבחור לפי המספרים האלה",
     "fit_nothing": "אין מה להציע: מספר התמונות כבר מתאים לתכנון.",
     "pin_btn": "נעילה",
     "pin_help": "משאיר את התמונה ידנית: היא לא תיפול אוטומטית, גם כשמקצרים את האלבום לגודל שבחרתם.",
@@ -1393,12 +1461,6 @@ HE: dict[str, str] = {
     "prog_fit": "הכמות מתאימה",
     "prog_album": "האלבום נבנה",
     "prog_export": "יוצא",
-    "next_name": "הצעד הבא: לתת שם לאלבום בלשונית 3.",
-    "next_plan": "הצעד הבא: לבחור בלשונית 3 כמה עמודים וכמה תמונות בעמוד.",
-    "next_fit": "הצעד הבא: להתאים את מספר התמונות שנשארו לתכנון, בלשונית 3.",
-    "next_album": "הצעד הבא: לבנות את האלבום בלשונית 3.",
-    "next_export": "הצעד הבא: לייצא את האלבום בלשונית 4.",
-    "next_done": "כל השלבים הושלמו. אפשר עדיין לשנות הכול.",
     "gphotos_btn": "הורדת תמונות מגוגל תמונות",
     "gphotos_title": "תמונות מגוגל תמונות",
     "gp_tab_1": "1 · בחירת דרך",
@@ -1462,7 +1524,10 @@ HE: dict[str, str] = {
     "review_back": "הקודמת",
     "review_forward": "הבאה",
     "review_end": "זו הייתה התמונה האחרונה. אפשר לסגור את החלון.",
-    "confirm_move": "{n} קבצים יועברו או ישנו שם בדיסק. אפשר לבטל אחר כך.",
+    "confirm_move": (
+        "{n} קבצים יעברו לתיקיות החדשות. זה יכול לקחת כמה דקות, ותראו כמה כבר עבר. אפשר להחזיר "
+        "הכול אחר כך."
+    ),
     "confirm_copy": "{n} קבצים יועתקו. המקור נשאר במקומו. אפשר לבטל אחר כך.",
     "confirm_hardlink": "ייווצרו {n} קישורים קשיחים. המקור נשאר במקומו. אפשר לבטל אחר כך.",
     "confirm_rename": "{n} קבצים ישנו שם בדיסק. אפשר לבטל אחר כך.",
@@ -1470,7 +1535,6 @@ HE: dict[str, str] = {
     "confirm_rebuild": 'באלבום כבר יש {n}. בנייה מחדש מחליפה אותם, כולל שינויים שעשיתם ידנית. "ביטול הבחירה האחרונה" מחזיר אותם.',
     "rebuild_btn": "לבנות מחדש",
     "prog_cull": "נבחרו תמונות",
-    "next_cull": "הצעד הבא: להשאיר תמונות בלשונית 1.",
     "arrange_help": "גוררים תמונה כדי לשנות את הסדר. לוחצים על תמונה בנקודה שחייבת להישאר כשחותכים אותה.",
     "caption_field": "כיתוב (מודפס על התמונה)",
     "photo_menu": "עוד",
@@ -1482,7 +1546,7 @@ HE: dict[str, str] = {
     "bleed_help": "לבתי דפוס שמבקשים שוליים לחיתוך: כל עמוד גדול ב־3 מ״מ מכל צד.",
     "missing_files": "{n} תמונות מהאלבום כבר לא נמצאות בדיסק. הן יופיעו כמסגרות ריקות.",
     "missing_list": "אילו",
-    "export_pdf_btn": "ייצוא PDF",
+    "export_pdf_btn": "שמירת PDF",
     "export_pdf_help": "עמוד לכל עמוד באלבום, מוכן להדפסה. נוצר בעזרת הדפדפן שבמחשב. התמונות לא נשלחות לשום מקום.",
     "export_html_help": "קובץ אחד שנפתח בכל דפדפן.",
     "pdf_saved": "ה־PDF נשמר ב־`{path}`.",
@@ -1535,7 +1599,7 @@ HE: dict[str, str] = {
     "guide": """
 ### מעדיפים לעבוד יום אחרי יום?
 
-בלשונית 2, *מיון לתיקיות לפי ימים* מחלק את התמונות לפי יום. אחר כך משתמשים ב**עבודה תיקייה אחרי תיקייה**
+בלשונית 2, *לחלק לימים* שם כל יום בתיקייה משלו. אחר כך משתמשים ב**עבודה תיקייה אחרי תיקייה**
 בסרגל הצד: פותחים יום אחד, סורקים וממיינים אותו, ולוחצים על *הבאה*.
 
 ### איך מתכננים אלבום?
@@ -1547,16 +1611,16 @@ PhotoSeder מראה כמה תמונות צריך וכמה נשארו, ויכול
 
 ### מה עושים בכל לשונית?
 
-**1 · סריקה וניפוי.** הסריקה מודדת כל תמונה. אחר כך רואים מספרים וגלריה.
+**1 · בחירת תמונות.** הסריקה מודדת כל תמונה. אחר כך רואים מספרים וגלריה.
 **אחת אחת** מציג תמונה גדולה בכל פעם: 1 משאיר, 2 פוסל, 3 מבטל, והחצים מדפדפים. בעזרת
 הסינון אפשר לראות את התמונות שנפסלו ולהחזיר את אלה שנפסלו בטעות.
 
-**2 · תיקיות ושמות.** מעביר, מעתיק או משנה שם לקבצים בדיסק. תמיד מתחילים בתצוגה
-מקדימה. *ביטול* מחזיר את הפעולה האחרונה.
+**2 · סידור קבצים.** לא חובה. מחלק את הקבצים לתיקיות או נותן להם שמות. רואים איך זה ייראה
+לפני שמשהו זז, וכפתור אחד מחזיר את הפעולה האחרונה.
 
-**3 · אלבום.** בונה עמודי אלבום מהתמונות שנבחרו. לא חובה.
+**3 · האלבום.** מראה את התמונות יום אחרי יום, ובונה מהן עמודים.
 
-**4 · עריכה וייצוא.** גוררים תמונות לסדר הרצוי, לוחצים על תמונה במקום שהחיתוך חייב לשמור,
+**4 · עריכה ושמירה.** גוררים תמונות לסדר הרצוי, לוחצים על תמונה במקום שהחיתוך חייב לשמור,
 כותבים כיתובים, בוחרים תמונת שער ומייצאים PDF.
 
 ### איך התמונות מקבלות ציון?
@@ -1641,6 +1705,134 @@ PhotoSeder מראה כמה תמונות צריך וכמה נשארו, ויכול
 - הביטול ממשיך לעבוד גם אחרי שמעבירים את התיקייה הראשית או משנים את שמה.
 - כתיבת דירוג לתוך הקבצים (EXIF) אי אפשר לבטל. בתמונה עצמה לא נוגעים אף פעם.
 """,
+    # ------------------------------------------- long work, tasks, help on each tab
+    "job_scan": "קורא את התמונות",
+    "job_move": "מעביר את הקבצים",
+    "job_copy": "מעתיק את הקבצים",
+    "job_hardlink": "יוצר קישורים",
+    "job_rename": "משנה שמות",
+    "job_resume": "משלים את מה שנעצר באמצע",
+    "job_undo": "מחזיר את הקבצים למקום",
+    "job_count": "{done} מתוך {total}",
+    "job_minutes": "עוד בערך {n} דקות",
+    "job_soon": "עוד רגע",
+    "job_starting": "מתחיל…",
+    "job_wait": (
+        "עובדים על זה. לא צריך ללחוץ על כלום: כשזה ייגמר, המסך יחזור לבד. רק לא לסגור את החלון."
+    ),
+    "job_stop": "לעצור כאן",
+    "job_stopping": "עוצר…",
+    "cut_text": (
+        "**הפעולה האחרונה על הקבצים נעצרה באמצע.** טופלו {done} מתוך {total} קבצים. שום תמונה "
+        "לא אבדה. מה לעשות?"
+    ),
+    "cut_resume": "להשלים את {n} שנשארו",
+    "cut_undo": "להחזיר הכול לאיך שהיה",
+    "cut_leave": "להשאיר ככה",
+    "cut_left": "בסדר, הקבצים נשארים איפה שהם עכשיו.",
+    "files_done_short": "הסתיים.",
+    "files_some_failed": "{n} קבצים לא טופלו. הפירוט בלשונית 2.",
+    "files_failed": "קבצים שלא טופלו ({n})",
+    "files_move": "✓ {n} קבצים הועברו ל־{folders} תיקיות, בתוך `{where}`.",
+    "files_copy": "✓ {n} קבצים הועתקו ל־{folders} תיקיות, בתוך `{where}`. המקור נשאר במקומו.",
+    "files_hardlink": "✓ נוצרו {n} קישורים ב־{folders} תיקיות, בתוך `{where}`. המקור נשאר במקומו.",
+    "files_renamed": "✓ {n} קבצים קיבלו שם חדש.",
+    "files_next_day": (
+        "אפשר להמשיך כאן עם כל התמונות יחד, או לפתוח יום אחד בכל פעם בסרגל הצד, תחת ״עבודה "
+        "תיקייה אחרי תיקייה״."
+    ),
+    "undo_what": "{name}, {n} קבצים, {when}",
+    "task_day_t": "לחלק לימים",
+    "task_day_d": "תיקייה לכל יום שבו צילמתם. טוב לטיול או לחופשה. נכנסות **כל** התמונות.",
+    "task_cull_t": "להוציא את הגרועות",
+    "task_cull_d": "התמונות שנפסלו בלשונית 1 עוברות לתיקייה צדדית. הן **לא** נמחקות.",
+    "task_names_t": "לתת שמות",
+    "task_names_d": "במקום `IMG_1234`: שם שבחרתם ומספר, או התאריך והשעה.",
+    "task_more_t": "עוד אפשרויות",
+    "task_more_d": (
+        "חלוקה לפי אירוע, לפי סוג או לפי עמוד באלבום, איסוף הטובות, וכתיבת כוכבים בקבצים."
+    ),
+    "task_pick": "לבחור בזה",
+    "task_picked": "✓ נבחר",
+    "task_none": "לא חייבים לבחור כלום. רוצים אלבום? אפשר לעבור ישר ללשונית 3.",
+    "names_how": "איזה שם לתת?",
+    "names_own": "שם שאני בוחר",
+    "names_own_d": "למשל פריז_001, פריז_002, או שם מיוחד לתמונה אחת.",
+    "names_date": "התאריך והשעה של הצילום",
+    "names_date_d": "למשל `2026-10-15_09-30-12.jpg`. ככה הקבצים מסודרים תמיד לפי הזמן.",
+    "more_how": "מה לעשות?",
+    "exif_short": "כדי שגם תוכנות אחרות יראו את הכוכבים.",
+    "will_move": "**{n} קבצים יעברו ל־{folders} תיקיות.** שום תמונה לא נמחקת, ואפשר להחזיר הכול.",
+    "will_copy": "**{n} קבצים יועתקו ל־{folders} תיקיות.** המקור נשאר במקומו.",
+    "will_hardlink": "**ייווצרו {n} קישורים ב־{folders} תיקיות.** המקור נשאר במקומו.",
+    "will_rename": "**{n} קבצים יקבלו שם חדש.** הם נשארים באותה תיקייה, ואפשר להחזיר את השמות.",
+    "will_names": "השמות ישתנו לתאריך ולשעה של הצילום. לא רוצים? מבטלים ב״אפשרויות״.",
+    "will_look": "ככה זה ייראה:",
+    "do_move": "להעביר {n} קבצים",
+    "do_copy": "להעתיק {n} קבצים",
+    "do_hardlink": "ליצור {n} קישורים",
+    "do_rename": "לשנות {n} שמות",
+    "confirm_yes": "כן, להתחיל",
+    "folder_main": "התיקייה הראשית",
+    "folder_files": "{n} קבצים",
+    "folder_names": "למשל: {old} ← {new}",
+    "folders_more": "עוד {n} תיקיות",
+    "help_cull_t": "בוחרים אילו תמונות שוות להישאר",
+    "help_cull_s": "מתחילים כאן",
+    "help_cull_d": (
+        "המחשב כבר עבר על כל התמונות והפריד את המטושטשות, הכהות והכפולות. עכשיו אתם עוברים על "
+        "זה ומתקנים. שום קובץ לא זז ולא נמחק כאן."
+    ),
+    "help_cull_1": "גוללים למטה ורואים את התמונות. מסגרת אדומה = נפסלה.",
+    "help_cull_2": "לא מסכימים? לוחצים על ״פסילה״ או ״החזרה״ מתחת לתמונה.",
+    "help_cull_3": "כשמרוצים, ממשיכים לאלבום. הבחירות נשמרות לבד.",
+    "help_organize_t": "מסדרים את הקבצים במחשב",
+    "help_organize_s": "לא חובה",
+    "help_organize_d": (
+        "כאן אפשר לחלק את התמונות לתיקיות ולתת להן שמות. לאלבום זה לא נחוץ: אם רק אלבום מעניין "
+        "אתכם, דלגו ללשונית 3."
+    ),
+    "help_organize_1": "בוחרים אחת מהאפשרויות למטה.",
+    "help_organize_2": "רואים איך התיקיות ייראו. עד כאן שום דבר לא זז.",
+    "help_organize_3": "לוחצים על הכפתור הירוק. התחרטתם? יש כפתור שמחזיר הכול.",
+    "help_album_t": "בונים את האלבום",
+    "help_album_s": "כאן נולד האלבום",
+    "help_album_d": "אומרים כמה גדול האלבום, רואים אילו תמונות נכנסות, והעמודים נבנים לבד.",
+    "help_album_1": "שם וגודל: כמה עמודים וכמה תמונות בעמוד.",
+    "help_album_2": "התמונות, יום אחרי יום. לחיצה על תמונה מוציאה או מכניסה אותה.",
+    "help_album_3": "לוחצים על בנייה, ורואים את העמודים.",
+    "help_studio_t": "נותנים לאלבום את הצורה הסופית",
+    "help_studio_s": "השלב האחרון",
+    "help_studio_d": "עוברים עמוד אחרי עמוד, מתקנים מה שלא מוצא חן, ושומרים קובץ PDF לבית הדפוס.",
+    "help_studio_1": "מדפדפים בין העמודים. גוררים תמונה כדי לשנות את הסדר.",
+    "help_studio_2": "לוחצים על תמונה במקום שחייב להישאר בפנים, וכותבים כיתוב.",
+    "help_studio_3": "למטה לוחצים על שמירת PDF. הקובץ נשמר בתיקיית התמונות.",
+    "hint_cull": "**עכשיו:** עברו על התמונות למטה. סיימתם? ממשיכים לאלבום.",
+    "hint_cull_none": (
+        "**עכשיו:** עוד לא נשארה אף תמונה. החזירו כמה תמונות, או בחרו להחמיר פחות בסרגל הצד."
+    ),
+    "hint_organize": "**עכשיו:** בחרו מה לעשות עם הקבצים, או דלגו. הלשונית הזאת לא חובה.",
+    "hint_name": "**עכשיו:** כתבו שם לאלבום.",
+    "hint_plan": "**עכשיו:** בחרו כמה עמודים וכמה תמונות בעמוד, ולחצו על ״שמירת התכנון״.",
+    "hint_fit": "**עכשיו:** בחלק ב׳ מחליטים אילו תמונות נכנסות, עד שהמספר מתאים לגודל האלבום.",
+    "hint_album": "**עכשיו:** הכול מוכן. בחלק ג׳ לוחצים על הבנייה.",
+    "hint_built": "**האלבום בנוי.** העמודים למטה. ממשיכים לעריכה ולשמירה.",
+    "hint_no_album": "**עוד אין אלבום לערוך.** קודם בונים אותו.",
+    "hint_export": "**עכשיו:** עברו על העמודים, ובסוף שמרו PDF למטה.",
+    "hint_done": "**הקובץ נשמר.** אפשר עדיין לשנות הכול ולשמור שוב.",
+    "hint_guide": "כאן כל ההסברים במקום אחד. הכפתור בכל כרטיס לוקח ישר לשלב.",
+    "hint_to_album": "לאלבום",
+    "hint_to_studio": "לעריכה ולשמירה",
+    "day_in": "{n} באלבום, מתוך {total}",
+    "day_all": "לראות את כל {n} התמונות של היום, גם אלה שבחוץ",
+    "day_less": "להראות פחות",
+    "pick_add": "לחיצה מכניסה לאלבום",
+    "pick_drop": "לחיצה מוציאה מהאלבום",
+    "pages_title": "העמודים שנבנו",
+    "page_edit": "עמוד {n} · לערוך",
+    "pages_more": "עוד {n} עמודים",
+    "hint_album_none": "**עוד לא נשארה אף תמונה,** אז אין ממה לבנות. קודם בוחרים תמונות.",
+    "hint_to_photos": "לתמונות",
 }
 
 STRINGS: dict[str, dict[str, str]] = {"en": EN, "he": HE}

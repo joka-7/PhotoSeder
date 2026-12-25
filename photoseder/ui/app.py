@@ -25,12 +25,14 @@ from __future__ import annotations
 
 import dataclasses
 import html
+import os
 import re
 import sys
 from collections import Counter
 from collections.abc import Callable
 from datetime import date
 from pathlib import Path
+from typing import Any
 
 import streamlit as st
 
@@ -54,6 +56,7 @@ from photoseder.domain.models import (  # noqa: E402
     AlbumPage,
     AnalysisConfig,
     FileTransaction,
+    OperationBatch,
     OrganizeOptions,
     PhotoItem,
 )
@@ -62,6 +65,7 @@ from photoseder.orchestrator.pipeline import (  # noqa: E402
     FIT_REJECTION_REASON,
     GroupBy,
     Pipeline,
+    ScanReport,
 )
 from photoseder.services.album_planner import (  # noqa: E402
     MAX_ALBUM_PAGES,
@@ -84,9 +88,11 @@ from photoseder.services.problems import (  # noqa: E402
 )
 from photoseder.services.thumbnails import (  # noqa: E402
     LARGE_EDGE,
+    SMALL_EDGE,
     ThumbnailCache,
     jpeg_data_uri,
 )
+from photoseder.ui import jobs  # noqa: E402
 from photoseder.ui.arranger import arrange_photos  # noqa: E402
 from photoseder.ui.guide import (  # noqa: E402
     STEP_NAMES,
@@ -94,6 +100,7 @@ from photoseder.ui.guide import (  # noqa: E402
     GuideStep,
     StepState,
     card_html,
+    help_html,
     questions,
     remember_tour,
     slide_html,
@@ -101,6 +108,8 @@ from photoseder.ui.guide import (  # noqa: E402
     tour_seen,
 )
 from photoseder.ui.i18n import DEFAULT_LANGUAGE, EN, LANGUAGES, translate  # noqa: E402
+from photoseder.ui.jobs import Job  # noqa: E402
+from photoseder.ui.picker import pick_photos  # noqa: E402
 from photoseder.ui.style import (  # noqa: E402
     BASE_CSS,
     LOGO_PATH,
@@ -285,8 +294,24 @@ def pipeline() -> Pipeline | None:
 
 
 def thumbnails() -> ThumbnailCache:
-    """Return the thumbnail cache of the currently opened folder."""
+    """Thumbnail cache of the opened folder."""
     return st.session_state["thumbnails"]
+
+
+def small_thumbnails() -> ThumbnailCache:
+    """Cache of the small pictures shown in rows."""
+    return st.session_state["small_thumbnails"]
+
+
+def photo_row_html(photos: list[PhotoItem], more: int = 0, look: str = "ps-row") -> str:
+    """Small pictures side by side, and how many are not shown."""
+    images = "".join(
+        f'<img src="{small_thumbnails().data_uri(photo)}" alt="{html.escape(photo.name)}" '
+        f'title="{html.escape(photo.name)}">'
+        for photo in photos
+    )
+    rest = f"<span>+{more:,}</span>" if more > 0 else ""
+    return f'<div class="{look}">{images}{rest}</div>'
 
 
 def flash(message: str, kind: str = "success") -> None:
@@ -314,22 +339,177 @@ def show_flashes() -> None:
 
 
 def confirm(title: str, text: str, button: str, action: Callable[[], None]) -> None:
-    """Ask before doing something that changes files or replaces work."""
+    """Ask before doing something that changes files or replaces work.
+
+    ``action`` runs once for every time the question was opened, however often
+    the button is pressed.
+    """
+    st.session_state["question_open"] = True
 
     @st.dialog(title)
     def ask() -> None:
         st.markdown(text)
         yes, no = st.columns(2)
-        if yes.button(button, type="primary", width="stretch", key="confirm_yes"):
+        agreed = yes.button(button, type="primary", width="stretch", key="confirm_yes")
+        if agreed and st.session_state.pop("question_open", False):
             try:
                 action()
             except (OSError, ValueError) as exc:
                 flash(t("action_failed", error=translate_error(exc)), "error")
-            st.rerun()
-        if no.button(t("cancel"), width="stretch", key="confirm_no"):
+        if no.button(t("cancel"), width="stretch", key="confirm_no") or agreed:
             st.rerun()
 
     ask()
+
+
+# ----------------------------------------------------------------- long work
+
+
+#: Widgets that are not drawn while a job runs, whose value has to survive it.
+KEPT_WIDGETS = ("gallery_", "export_")
+
+
+def start_job(
+    title: str,
+    work: Callable[[Job], Any],
+    on_done: Callable[[Any], None],
+    *,
+    on_error: Callable[[Exception], None] | None = None,
+    can_stop: bool = False,
+) -> None:
+    """Begin long work outside the page; the page then shows how far it is.
+
+    Nothing happens when something is running already.
+    """
+    if st.session_state.get("job") is not None:
+        return
+    warmer = st.session_state.pop("warmer", None)
+    if warmer is not None:
+        warmer.stopping = True  # it reads the photo files
+    st.session_state["job"] = Job(
+        title, work, on_done, on_error=on_error, can_stop=can_stop
+    ).start()
+
+
+def finish_job() -> bool:
+    """Take over the outcome of the running job; ``False`` while it still runs."""
+    job: Job | None = st.session_state.get("job")
+    if job is None:
+        return True
+    if not job.wait(jobs.GRACE_SECONDS):
+        for key in list(st.session_state):
+            if str(key).startswith(KEPT_WIDGETS) and str(key) != "export_path":
+                st.session_state[key] = st.session_state[key]
+        render_job(job)
+        return False
+    del st.session_state["job"]
+    if pipeline() is not None:
+        st.session_state["folder_text"] = str(pipeline().root)
+    if job.error is None:
+        job.on_done(job.result)
+    elif job.on_error is not None:
+        job.on_error(job.error)
+    else:
+        flash(t("action_failed", error=translate_error(job.error)), "error")
+    warm_thumbnails()
+    return True
+
+
+def on_stop_job() -> None:
+    """Callback: ask the running job to stop after the current file."""
+    job = st.session_state.get("job")
+    if job is not None:
+        job.stopping = True
+
+
+def render_job(job: Job) -> None:
+    """The only thing on the screen while a job runs."""
+    st.markdown(hero_html(t("tagline")), unsafe_allow_html=True)
+
+    @st.fragment(run_every=0.5)
+    def watch() -> None:
+        if not job.running:
+            st.rerun()
+        with st.container(border=True, key="ps_job"):
+            st.subheader(job.title)
+            if job.total:
+                text = t("job_count", done=f"{job.done:,}", total=f"{job.total:,}")
+                left = job.seconds_left
+                if left is not None:
+                    text += " · " + (
+                        t("job_minutes", n=round(left / 60)) if left > 90 else t("job_soon")
+                    )
+                st.progress(min(job.done / job.total, 1.0), text=text)
+                st.caption(ltr(html.escape(job.item)), unsafe_allow_html=True)
+            else:
+                st.progress(0.0, text=t("job_starting"))
+            st.info(t("job_wait"))
+            if job.can_stop:
+                st.button(
+                    t("job_stopping" if job.stopping else "job_stop"),
+                    key="job_stop",
+                    on_click=on_stop_job,
+                    disabled=job.stopping,
+                )
+
+    watch()
+
+
+def warm_thumbnails() -> None:
+    """Prepare the small pictures in the background, so the rows appear at once."""
+    pipe = pipeline()
+    if pipe is None or not pipe.state.photos or "warmer" in st.session_state:
+        return
+    small = small_thumbnails()
+    photos = sorted(pipe.state.chronological(), key=lambda p: not p.is_selected)
+
+    def work(job: Job) -> None:
+        for photo in photos:
+            if job.stopping:
+                return
+            small.path_for(photo)
+
+    st.session_state["warmer"] = Job("", work, lambda _: None).start()
+
+
+#: What a page works on, kept so that a page that was reloaded goes on with it.
+PAGE_KEYS = (
+    "pipeline",
+    "thumbnails",
+    "small_thumbnails",
+    "large_images",
+    "home_root",
+    "job",
+    "warmer",
+    "open_tab",
+    "tour_open",
+)
+
+
+def restore_page() -> None:
+    """After a reload (or a lost connection), go on with the same folder and job."""
+    if "page_token" in st.session_state:
+        return
+    kept = jobs.recall(st.query_params.get("page"))
+    if kept is None:
+        return
+    for key, value in kept.items():
+        st.session_state.setdefault(key, value)
+    if pipeline() is not None:
+        st.session_state.setdefault("folder_text", str(pipeline().root))
+    st.session_state["page_token"] = st.query_params["page"]
+
+
+def remember_page() -> None:
+    """Keep what this page works on, for :func:`restore_page`."""
+    page = {key: st.session_state[key] for key in PAGE_KEYS if key in st.session_state}
+    if "pipeline" not in page:
+        return
+    page["lang_kept"] = lang()
+    token = jobs.remember(st.session_state.get("page_token"), page)
+    if st.session_state.get("page_token") != token:
+        st.session_state["page_token"] = token
+        st.query_params["page"] = token
 
 
 def on_undo_edit() -> None:
@@ -399,6 +579,8 @@ def open_folder(folder_text: str, *, home: bool = True, from_scratch: bool = Fal
     if not folder_text:
         st.sidebar.error(t("enter_folder"))
         return
+    if st.session_state.get("job") is not None:
+        return
     try:
         pipe = Pipeline(Path(folder_text))
     except (NotADirectoryError, OSError) as exc:
@@ -407,28 +589,27 @@ def open_folder(folder_text: str, *, home: bool = True, from_scratch: bool = Fal
 
     st.session_state["pipeline"] = pipe
     st.session_state["thumbnails"] = ThumbnailCache(pipe.root)
+    st.session_state["small_thumbnails"] = ThumbnailCache(
+        pipe.root, SMALL_EDGE, "small", source=st.session_state["thumbnails"]
+    )
     st.session_state["large_images"] = ThumbnailCache(pipe.root, LARGE_EDGE, "large")
     for key in ("export_path", "portable_path", "pdf_path", "fit_undo"):
         st.session_state.pop(key, None)
     if home or "home_root" not in st.session_state:
         st.session_state["home_root"] = str(pipe.root)
-    for key in ("preview", "page_number", "gallery_page", "metadata_report"):
+    for key in ("files_result", "page_number", "gallery_page", "metadata_report", "folders_shown"):
         st.session_state.pop(key, None)
-    try:
-        run_scan(pipe, from_scratch=from_scratch)
-    except OSError as exc:
-        flash(t("cannot_open", error=exc), "error")
+    start_job(
+        t("job_scan"),
+        lambda job: pipe.scan_and_analyze(job.progress, from_scratch=from_scratch),
+        report_scan,
+        on_error=lambda exc: flash(t("cannot_open", error=exc), "error"),
+    )
+    st.rerun()
 
 
-def run_scan(pipe: Pipeline, *, from_scratch: bool = False) -> None:
-    """Scan the folder with a progress bar and report the outcome."""
-    bar = st.sidebar.progress(0.0, text=t("looking"))
-
-    def report(done: int, total: int, name: str) -> None:
-        bar.progress(done / total, text=t("analyzing", done=done, total=total, name=name))
-
-    result = pipe.scan_and_analyze(report, from_scratch=from_scratch)
-    bar.empty()
+def report_scan(result: ScanReport) -> None:
+    """Say what a finished scan found."""
     total = result.analyzed + result.cached
     if result.forced:
         flash(t("scan_scratch", n=total))
@@ -576,12 +757,10 @@ def render_sidebar() -> None:
     label = t("rescan") if reopening else t("open_scan")
     if st.sidebar.button(label, width="stretch", help=t("rescan_help") if reopening else None):
         open_folder(folder_text)
-        st.rerun()
     if reopening and st.sidebar.button(
         t("rescan_scratch"), width="stretch", help=t("rescan_scratch_help")
     ):
         open_folder(folder_text, from_scratch=True)
-        st.rerun()
 
     pipe = pipeline()
     if pipe is None:
@@ -732,8 +911,7 @@ def render_sidebar() -> None:
         )
     )
     if report.changed:
-        for stale in ("preview", "gallery_page"):
-            st.session_state.pop(stale, None)
+        st.session_state.pop("gallery_page", None)
         st.session_state["last_rescore"] = t(
             "settings_last", out=report.newly_rejected, back=report.newly_kept
         )
@@ -1199,7 +1377,7 @@ def render_review() -> None:
 
 def render_cull_tab(pipe: Pipeline) -> None:
     """Tab 1: dashboard metrics and the interactive curation gallery."""
-    intro(t("cull_intro"))
+    tab_help("cull")
     render_nothing_kept(pipe)
     render_statistics(pipe)
 
@@ -1314,7 +1492,6 @@ def organize_options(strategy: OrganizationStrategy) -> OrganizeOptions:
     if strategy not in COMPANION_STRATEGIES and not cull:
         return OrganizeOptions()
 
-    st.markdown(f"**{t('options')}**")
     companions = st.checkbox(
         t("companions_on"),
         key=f"organize_companions_{strategy.value}",
@@ -1365,14 +1542,77 @@ def final_renames(plan: list[FileTransaction]) -> list[tuple[str, str]]:
     return list(names.values())
 
 
-def undo_files() -> None:
-    """Undo the last file action and report what happened."""
-    try:
-        batch = pipeline().undo_last_organization()
-    except OSError as exc:
-        flash(t("action_failed", error=exc), "error")
+def report_files(batch: OperationBatch | None) -> None:
+    """Keep what a file action did, for the message on top of the tab."""
+    if batch is None:
         return
-    st.session_state.pop("preview", None)
+    failed = [
+        (Path(tx.source).name, tx.note) for tx in batch.transactions if not tx.executed and tx.note
+    ]
+    unfinished = pipeline().unfinished_files()
+    left = unfinished[1] if unfinished else 0
+    folders = {os.path.dirname(tx.destination) for tx in batch.transactions if tx.executed}
+    if left:
+        return  # the question what to do with the rest is on the screen
+    st.session_state["files_result"] = {
+        "kind": batch.mode.value,
+        "files": len({tx.photo_id or tx.source for tx in batch.transactions if tx.executed}),
+        "folders": len(folders),
+        "where": str(pipeline().root),
+        "failed": failed,
+        "strategy": batch.strategy,
+    }
+    if failed:
+        flash(t("files_some_failed", n=len(failed)), "warning")
+    else:
+        flash(t("files_done_short"))
+
+
+def run_organization(
+    strategy: OrganizationStrategy, mode: FileActionMode, options: OrganizeOptions
+) -> None:
+    """Move, copy or rename the files, outside the page."""
+    pipe = pipeline()
+    st.session_state.pop("files_result", None)
+    start_job(
+        t(f"job_{FileActionMode.MOVE.value if strategy in RENAMING else mode.value}"),
+        lambda job: pipe.execute_organization(
+            strategy, mode, options, job.progress, job.should_stop
+        ),
+        report_files,
+        can_stop=True,
+    )
+
+
+RENAMING = (OrganizationStrategy.RENAME_BY_DATE,)
+
+
+def on_resume_files() -> None:
+    """Callback: finish the file action that was cut short."""
+    pipe = pipeline()
+    start_job(
+        t("job_resume"),
+        lambda job: pipe.resume_files(job.progress, job.should_stop),
+        report_files,
+        can_stop=True,
+    )
+
+
+def on_settle_files() -> None:
+    """Callback: leave the file action that was cut short as it is."""
+    pipeline().settle_files()
+    flash(t("cut_left"), "info")
+
+
+def on_undo_files() -> None:
+    """Callback: take back the last file action."""
+    pipe = pipeline()
+    st.session_state.pop("files_result", None)
+    start_job(t("job_undo"), lambda job: pipe.undo_last_organization(job.progress), report_undone)
+
+
+def report_undone(batch: OperationBatch | None) -> None:
+    """Say what undo brought back."""
     if batch is None:
         return
     stuck = batch.executed_count
@@ -1387,29 +1627,62 @@ def undo_files() -> None:
     )
 
 
-def run_organization(
-    strategy: OrganizationStrategy, mode: FileActionMode, options: OrganizeOptions
-) -> None:
-    """Move, copy or rename the files and report what happened."""
-    batch = pipeline().execute_organization(strategy, mode, options)
-    st.session_state.pop("preview", None)
-    failed = [tx for tx in batch.transactions if not tx.executed]
-    st.session_state["organize_failed"] = [(Path(tx.source).name, tx.note) for tx in failed]
-    flash(
-        t(
-            "done_flash",
-            name=t(STRATEGY_KEYS[strategy]),
-            n=batch.executed_count,
-            extra=t("done_skipped", n=len(failed)) if failed else "",
-        ),
-        "warning" if failed else "success",
-    )
+def render_unfinished(pipe: Pipeline) -> None:
+    """Say, on every tab, that a file action was cut short, and offer what to do."""
+    unfinished = pipe.unfinished_files()
+    if unfinished is None:
+        return
+    batch, left = unfinished
+    total = len(batch.transactions)
+    with st.container(border=True, key="ps_cut"):
+        st.markdown(t("cut_text", done=f"{total - left:,}", total=f"{total:,}"))
+        with st.container(horizontal=True):
+            st.button(
+                t("cut_resume", n=f"{left:,}"),
+                key="cut_resume",
+                type="primary",
+                on_click=on_resume_files,
+            )
+            st.button(t("cut_undo"), key="cut_undo", on_click=on_undo_files)
+            st.button(t("cut_leave"), key="cut_leave", on_click=on_settle_files)
+
+
+def render_files_result(pipe: Pipeline) -> None:
+    """What the last file action did, and the way back."""
+    result = st.session_state.get("files_result")
+    if result:
+        renamed = result["strategy"] in RENAMING
+        st.success(
+            t(
+                "files_renamed" if renamed else f"files_{result['kind']}",
+                n=f"{result['files']:,}",
+                folders=result["folders"],
+                where=result["where"],
+            )
+        )
+        if result["strategy"] is OrganizationStrategy.BY_DAY and not renamed:
+            st.caption(t("files_next_day"))
+        if result["failed"]:
+            with st.expander(t("files_failed", n=len(result["failed"])), expanded=True):
+                for name, note in result["failed"][:100]:
+                    st.text(f"{name}: {note}")
+    last = pipe.last_file_action()
+    if last is None or pipe.unfinished_files() is not None:
+        return
+    with st.container(horizontal=True, vertical_alignment="center", key="ps_undo"):
+        st.button(t("undo_btn"), key="undo_files", icon=":material/undo:", on_click=on_undo_files)
+        st.caption(
+            t(
+                "undo_what",
+                name=t(STRATEGY_KEYS[last.strategy]),
+                n=f"{last.executed_count:,}",
+                when=f"{last.created_at:%d/%m/%Y %H:%M}",
+            )
+        )
 
 
 def render_rename_section(pipe: Pipeline) -> None:
     """Rename photos: one by one, or a whole group with a name and a running number."""
-    st.subheader(t("rename_header"))
-    st.caption(t("rename_text"))
     mode = st.radio(
         t("rename_mode"),
         ["one", "many"],
@@ -1460,116 +1733,190 @@ def render_rename_section(pipe: Pipeline) -> None:
     )
     if len(plan) > 200:
         st.caption(t("rename_more", n=len(plan) - 200))
-    buttons = st.columns(2)
-    if buttons[0].button(t("rename_btn"), type="primary", key="rename_go"):
+    if st.button(t("rename_btn"), type="primary", key="rename_go"):
 
         def rename() -> None:
-            pipe.rename_photos(names)
-            flash(t("rename_done", n=len(plan)))
+            st.session_state.pop("files_result", None)
+            start_job(
+                t("job_rename"), lambda job: pipe.rename_photos(names, job.progress), report_files
+            )
 
-        confirm(t("rename_header"), t("confirm_rename", n=len(plan)), t("rename_btn"), rename)
-    if buttons[1].button(
-        t("undo_btn"), disabled=not pipe.can_undo_organization(), key="rename_undo"
-    ):
-        undo_files()
-        st.rerun()
+        confirm(t("task_names_t"), t("confirm_rename", n=len(plan)), t("rename_btn"), rename)
+
+
+#: The big choices of tab 2: name, icon and what they do (None: another choice follows).
+FILE_TASKS: dict[str, tuple[str, OrganizationStrategy | None]] = {
+    "day": (":material/calendar_month:", OrganizationStrategy.BY_DAY),
+    "cull": (":material/move_to_inbox:", OrganizationStrategy.CULL_REJECTED),
+    "names": (":material/edit:", None),
+    "more": (":material/more_horiz:", None),
+}
+MORE_STRATEGIES = (
+    OrganizationStrategy.BY_EVENT,
+    OrganizationStrategy.BY_SCENE,
+    OrganizationStrategy.BEST_OF_HEROES,
+    OrganizationStrategy.BY_PAGE,
+)
+RATINGS_TASK = "ratings"
+FOLDERS_SHOWN = 10
+PHOTOS_PER_FOLDER = 8
+
+
+def on_file_task(name: str) -> None:
+    """Callback: choose what to do with the files."""
+    st.session_state["file_task"] = name
+    for key in ("files_result", "folders_shown"):
+        st.session_state.pop(key, None)
 
 
 def render_organize_tab(pipe: Pipeline) -> None:
-    """Tab 2: folder organization with dry run, undo and EXIF tagging."""
-    intro(t("org_intro"))
+    """Tab 2: folders and names. Choose a task, see the outcome, do it."""
+    tab_help("organize")
+    render_files_result(pipe)
     st.subheader(t("org_header"))
-    left, right = st.columns(2)
-    strategy = left.selectbox(
-        t("strategy"),
-        list(OrganizationStrategy),
-        format_func=lambda s: t(STRATEGY_KEYS[s]),
-        key=lk("organize_strategy"),
-    )
-    left.caption(t(f"{STRATEGY_KEYS[strategy]}_help"))
-    renaming = strategy is OrganizationStrategy.RENAME_BY_DATE
-    mode = right.selectbox(
-        t("mode"),
-        list(FileActionMode),
-        format_func=lambda m: t(MODE_KEYS[m]),
-        key=lk("organize_mode"),
-        help=t("mode_help"),
-        disabled=renaming,
-    )
-    if renaming:
-        right.caption(t("mode_fixed_rename"))
-    elif strategy is OrganizationStrategy.CULL_REJECTED and mode is not FileActionMode.MOVE:
-        right.caption(t("mode_cull_note"))
-    else:
-        right.caption(t("mode_safe"))
+    chosen = st.session_state.get("file_task")
+    for column, (name, (icon, _)) in zip(st.columns(4), FILE_TASKS.items(), strict=True):
+        picked = name == chosen
+        state = StepState.NOW if picked else StepState.LATER
+        with column, st.container(border=True, height="stretch", key=f"ps_card_{state}_t_{name}"):
+            st.markdown(f"#### {icon} {t(f'task_{name}_t')}")
+            if chosen is None:  # afterwards the space belongs to the chosen task
+                st.markdown(t(f"task_{name}_d"))
+            st.button(
+                t("task_picked" if picked else "task_pick"),
+                help=None if chosen is None else t(f"task_{name}_d"),
+                key=f"task_{name}",
+                type="primary" if picked else "secondary",
+                on_click=on_file_task,
+                args=(name,),
+                width="stretch",
+            )
+    if chosen is None:
+        st.info(t("task_none"))
+        return
+    st.divider()
+    strategy = FILE_TASKS[chosen][1]
+    if chosen == "names":
+        how = st.radio(
+            t("names_how"),
+            ["own", "date"],
+            format_func=lambda value: t(f"names_{value}"),
+            captions=[t("names_own_d"), t("names_date_d")],
+            key=lk("names_how"),
+        )
+        if how == "own":
+            render_rename_section(pipe)
+            return
+        strategy = OrganizationStrategy.RENAME_BY_DATE
+    elif chosen == "more":
+        what = st.radio(
+            t("more_how"),
+            [*(s.value for s in MORE_STRATEGIES), RATINGS_TASK],
+            format_func=lambda value: t(
+                "exif_header"
+                if value == RATINGS_TASK
+                else STRATEGY_KEYS[OrganizationStrategy(value)]
+            ),
+            captions=[
+                *(t(f"{STRATEGY_KEYS[s]}_help") for s in MORE_STRATEGIES),
+                t("exif_short"),
+            ],
+            key=lk("more_how"),
+        )
+        if what == RATINGS_TASK:
+            render_ratings(pipe)
+            return
+        strategy = OrganizationStrategy(what)
+    assert strategy is not None
+    render_file_action(pipe, strategy)
 
-    options = organize_options(strategy)
+
+def render_file_action(pipe: Pipeline, strategy: OrganizationStrategy) -> None:
+    """What one way of sorting would do, with the photos, and the button that does it."""
+    renaming = strategy in RENAMING
+    mode = FileActionMode.MOVE
+    if strategy not in (*MORE_STRATEGIES, *RENAMING):  # those were explained where chosen
+        st.subheader(t(STRATEGY_KEYS[strategy]))
+        st.markdown(t(f"{STRATEGY_KEYS[strategy]}_help"))
     if strategy is OrganizationStrategy.BY_PAGE and not pipe.state.pages:
         st.warning(t("no_album_pages"))
+        return
+    with st.expander(t("options"), icon=":material/tune:"):
+        if not renaming:
+            mode = st.radio(
+                t("mode"),
+                list(FileActionMode),
+                format_func=lambda m: t(MODE_KEYS[m]),
+                key=lk("organize_mode"),
+                help=t("mode_help"),
+            )
+        options = organize_options(strategy)
     if options.max_per_folder is not None:
         skipped = pipe.skipped_by_limit(strategy, options)
         if skipped:
             st.caption(t("limit_note", n=skipped))
 
-    signature = (strategy, mode, options)
-    buttons = st.columns(3)
-    if buttons[0].button(t("preview_btn"), width="stretch"):
-        st.session_state["preview"] = (
-            signature,
-            pipe.preview_organization(strategy, mode, options),
-        )
-    if buttons[1].button(t("run_btn"), type="primary", width="stretch"):
-        planned = pipe.preview_organization(strategy, mode, options)
-        if not planned:
-            flash(t("nothing_to_do"), "info")
-            st.rerun()
-        st.session_state["preview"] = (signature, planned)
+    planned = pipe.preview_organization(strategy, mode, options)
+    if not planned:
+        st.success(t("nothing_to_do"))
+        return
+    folders: dict[str, list[FileTransaction]] = {}
+    for tx in planned:
+        folders.setdefault(os.path.dirname(tx.destination), []).append(tx)
+    count = f"{len(planned):,}"
+    st.markdown(
+        t("will_rename", n=count)
+        if renaming
+        else t(f"will_{mode.value}", n=count, folders=len(folders))
+        + (" " + t("will_names") if options.rename_by_date else "")
+    )
+    if st.button(
+        t("do_rename" if renaming else f"do_{mode.value}", n=count),
+        type="primary",
+        key="files_go",
+    ):
         confirm(
             t(STRATEGY_KEYS[strategy]),
-            t(f"confirm_{planned[0].mode.value}", n=len(planned)),
-            t("run_btn"),
+            t("confirm_rename" if renaming else f"confirm_{mode.value}", n=count),
+            t("confirm_yes"),
             lambda: run_organization(strategy, mode, options),
         )
-    if buttons[2].button(
-        t("undo_btn"),
-        width="stretch",
-        disabled=not pipe.can_undo_organization(),
-        help=t("undo_help"),
-    ):
-        undo_files()
+    st.caption(t("mode_safe"))
+    st.markdown(f"**{t('will_look')}**")
+    render_folder_previews(pipe, folders, renaming=renaming)
+
+
+def render_folder_previews(
+    pipe: Pipeline, folders: dict[str, list[FileTransaction]], *, renaming: bool
+) -> None:
+    """Each folder as it would look: its name, how many files, and the photos."""
+    shown = st.session_state.get("folders_shown", FOLDERS_SHOWN)
+    for folder, moves in list(sorted(folders.items()))[:shown]:
+        photos = [
+            photo for tx in moves if (photo := pipe.state.photos.get(tx.photo_id)) is not None
+        ]
+        name = relative(folder, pipe.root)
+        with st.container(border=True):
+            st.markdown(
+                f"📁 **{t('folder_main') if name == '.' else ltr(html.escape(name))}** · "
+                + t("folder_files", n=f"{len(moves):,}"),
+                unsafe_allow_html=True,
+            )
+            visible = photos[:PHOTOS_PER_FOLDER]
+            st.markdown(photo_row_html(visible, len(photos) - len(visible)), unsafe_allow_html=True)
+            if renaming or Path(moves[0].source).name != Path(moves[0].destination).name:
+                old, new = Path(moves[0].source).name, Path(moves[0].destination).name
+                st.caption(
+                    t("folder_names", old=ltr(html.escape(old)), new=ltr(html.escape(new))),
+                    unsafe_allow_html=True,
+                )
+    if len(folders) > shown and st.button(t("folders_more", n=len(folders) - shown)):
+        st.session_state["folders_shown"] = shown + FOLDERS_SHOWN * 3
         st.rerun()
 
-    problems = st.session_state.pop("organize_failed", None)
-    if problems:
-        with st.expander(t("failures"), expanded=True):
-            for name, note in problems:
-                st.text(f"{name}: {note}")
 
-    stored = st.session_state.get("preview")
-    if stored and stored[0] == signature:
-        transactions = stored[1]
-        if not transactions:
-            st.info(t("dry_nothing"))
-        else:
-            st.markdown(t("dry_title", n=len(transactions)))
-            st.dataframe(
-                [
-                    {
-                        t("col_action"): t(f"action_{tx.mode.value}"),
-                        t("col_source"): relative(tx.source, pipe.root),
-                        t("col_dest"): relative(tx.destination, pipe.root),
-                        t("col_note"): tx.note,
-                    }
-                    for tx in transactions
-                ],
-                width="stretch",
-                hide_index=True,
-            )
-
-    st.divider()
-    render_rename_section(pipe)
-
-    st.divider()
+def render_ratings(pipe: Pipeline) -> None:
+    """Write the stars and tags into the files or next to them."""
     st.subheader(t("exif_header"))
     st.caption(t("exif_text"))
     targets = {
@@ -1585,27 +1932,19 @@ def render_organize_tab(pipe: Pipeline) -> None:
         horizontal=True,
         help=t("target_help"),
     )
+
+    def write() -> None:
+        start_job(
+            t("exif_progress"),
+            lambda job: pipe.write_metadata(job.progress, target),
+            lambda report: st.session_state.update(metadata_report=report),
+        )
+
     if st.button(t("exif_btn"), type="primary"):
         if target is MetadataTarget.XMP:
-            st.session_state["write_metadata"] = target
-        else:
-
-            def write() -> None:
-                st.session_state["write_metadata"] = target
-
-            confirm(
-                t("exif_header"), t("confirm_exif", n=len(pipe.state.photos)), t("exif_btn"), write
-            )
-    wanted = st.session_state.pop("write_metadata", None)
-    if wanted is not None:
-        bar = st.progress(0.0, text=t("exif_progress"))
-        st.session_state["metadata_report"] = pipe.write_metadata(
-            lambda done, total, name: bar.progress(
-                done / total, text=t("exif_item", done=done, total=total, name=name)
-            ),
-            wanted,
-        )
-        bar.empty()
+            write()
+            st.rerun()
+        confirm(t("exif_header"), t("confirm_exif", n=len(pipe.state.photos)), t("exif_btn"), write)
     report = st.session_state.get("metadata_report")
     if report is not None:
         cols = st.columns(4)
@@ -1614,7 +1953,7 @@ def render_organize_tab(pipe: Pipeline) -> None:
         cols[2].metric(t("exif_sidecars"), report.sidecars)
         cols[3].metric(t("exif_failed"), report.failed)
         if report.failures:
-            with st.expander(t("failures")):
+            with st.expander(t("files_failed", n=len(report.failures))):
                 for rel_path, reason in report.failures.items():
                     st.markdown(f"- `{rel_path}` — {reason}")
 
@@ -1637,17 +1976,6 @@ def progress_steps(pipe: Pipeline) -> list[tuple[str, bool]]:
             any(st.session_state.get(k) for k in ("pdf_path", "export_path", "portable_path")),
         ),
     ]
-
-
-NEXT_STEP_KEYS = (
-    "",
-    "next_cull",
-    "next_name",
-    "next_plan",
-    "next_fit",
-    "next_album",
-    "next_export",
-)
 
 
 #: The tab where each step of the strip is done.
@@ -1680,17 +2008,60 @@ def render_progress(pipe: Pipeline) -> None:
                 on_click=go_to,
                 args=(STEP_TABS[index],),
             )
+    render_hint(pipe, steps)
+
+
+def tab_help(name: str) -> None:
+    """The explanation on top of a tab: what it is for and what to do in it."""
+    st.markdown(
+        help_html(
+            {"cull": "cull", "organize": "open", "album": "build", "studio": "export"}[name],
+            t(f"help_{name}_t"),
+            t(f"help_{name}_s"),
+            t(f"help_{name}_d"),
+            [t(f"help_{name}_{number}") for number in (1, 2, 3)],
+        ),
+        unsafe_allow_html=True,
+    )
+
+
+def open_tab_key() -> str:
+    """Text key of the tab the user is in."""
+    here = st.session_state.get(lk("tabs"))
+    return next((key for key in TAB_KEYS if t(key) == here), TAB_KEYS[0])
+
+
+def hint(pipe: Pipeline, steps: list[tuple[str, bool]]) -> tuple[str, str, str]:
+    """What to do now in the open tab: text key, and a button (text key, tab) or two blanks."""
+    done = dict(steps)
+    match open_tab_key():
+        case "tab_cull":
+            if not done["prog_cull"]:
+                return "hint_cull_none", "", ""
+            return "hint_cull", "hint_to_album", "tab_album"
+        case "tab_organize":
+            return "hint_organize", "hint_to_album", "tab_album"
+        case "tab_album":
+            if not done["prog_cull"]:
+                return "hint_album_none", "hint_to_photos", "tab_cull"
+            for step in ("name", "plan", "fit", "album"):
+                if not done[f"prog_{step}"]:
+                    return f"hint_{step}", "", ""
+            return "hint_built", "hint_to_studio", "tab_studio"
+        case "tab_studio":
+            if not done["prog_album"]:
+                return "hint_no_album", "hint_to_album", "tab_album"
+            return "hint_done" if done["prog_export"] else "hint_export", "", ""
+    return "hint_guide", "", ""
+
+
+def render_hint(pipe: Pipeline, steps: list[tuple[str, bool]]) -> None:
+    """One line about the open tab: what to do here, and where to go when finished."""
+    text, button, tab = hint(pipe, steps)
     with st.container(horizontal=True, vertical_alignment="center", key="ps_next"):
-        st.caption(t("next_done") if pending is None else t(NEXT_STEP_KEYS[pending]))
-        here = st.session_state.get(lk("tabs"), t(TAB_KEYS[0]))
-        if pending is not None and here != t(STEP_TABS[pending]):
-            st.button(
-                t("take_me"),
-                key="ps_next_go",
-                type="primary",
-                on_click=go_to,
-                args=(STEP_TABS[pending],),
-            )
+        st.markdown(t(text))
+        if button:
+            st.button(t(button), key="ps_next_go", type="primary", on_click=go_to, args=(tab,))
 
 
 def render_goal_banner(pipe: Pipeline) -> None:
@@ -1807,10 +2178,11 @@ def render_plan(pipe: Pipeline) -> None:
 def render_fit(pipe: Pipeline) -> None:
     """Album tab, part 2: bring the number of kept photos to the plan, by days or by quality."""
     fit = pipe.album_fit()
+    key = f"fit_{pipe.root}"
     if fit is None:
         st.info(t("fit_needs_plan"))
+        render_days(pipe, key, GroupBy.DAY)
         return
-    key = f"fit_{pipe.root}"
     match fit.status:
         case FitStatus.FIT:
             st.success(t("fit_fit"))
@@ -1850,28 +2222,7 @@ def render_fit_by_days(pipe: Pipeline, key: str) -> None:
     )
     st.caption(t("fit_days_help"))
     units = pipe.unit_overview(by)
-    suggested = pipe.suggested_quotas(by)
-    head = st.columns([4, 2, 2, 2])
-    heads = ("day_col" if by is GroupBy.DAY else "event_col", "day_now", "day_max", "day_keep")
-    for column, label in zip(head, heads, strict=True):
-        column.markdown(f"**{t(label)}**")
-    for info in units:
-        name, now, most, keep = st.columns([4, 2, 2, 2])
-        name.write(
-            day_label(date.fromisoformat(info.key), lang())
-            if by is GroupBy.DAY
-            else event_label(info.title, lang())
-        )
-        now.write(str(info.kept))
-        most.write(str(info.available))
-        keep.number_input(
-            t("day_keep"),
-            0,
-            max(info.available, 0),
-            min(suggested.get(info.key, info.kept), info.available),
-            key=f"{key}_{by.value}_{info.key}",
-            label_visibility="collapsed",
-        )
+    render_days(pipe, key, by, pipe.suggested_quotas(by))
     quotas = {
         info.key: int(st.session_state.get(f"{key}_{by.value}_{info.key}", info.kept))
         for info in units
@@ -1884,6 +2235,82 @@ def render_fit_by_days(pipe: Pipeline, key: str) -> None:
         flash(t("fit_done", n=len(st.session_state["fit_undo"])))
         st.rerun()
     st.caption(t("fit_note"))
+
+
+DAY_PHOTOS = 12
+DAYS_HEIGHT = 640
+
+
+def on_pick(key: str) -> None:
+    """Callback: a click on a photo in a row put it in or took it out."""
+    choice = st.session_state[key].toggle
+    if choice:
+        on_toggle_selected(choice["id"], bool(choice["keep"]))
+
+
+def on_show_day(key: str, everything: bool) -> None:
+    """Callback: show all the photos of a day, or only the first ones that are in."""
+    st.session_state[key] = everything
+
+
+def render_days(
+    pipe: Pipeline, key: str, by: GroupBy, suggested: dict[str, int] | None = None
+) -> None:
+    """The photos of the album, day by day; a click puts one in or takes it out.
+
+    With ``suggested`` there is also a number for each day: how many to keep.
+    """
+    photos_by_unit = pipe.photos_by_unit(by) if open_tab_key() == "tab_album" else {}
+    units = pipe.unit_overview(by)
+    # A long list scrolls by itself, so the button that builds stays close.
+    area = st.container(height=DAYS_HEIGHT if len(units) > 3 else "content", border=False)
+    for info in units:
+        photos = photos_by_unit.get(info.key, [])
+        open_key = f"day_open_{by.value}_{info.key}"
+        everything = st.session_state.get(open_key, False)
+        kept = [photo for photo in photos if photo.is_selected]
+        visible = photos if everything else kept[:DAY_PHOTOS]
+        with area, st.container(border=True):
+            title, number = st.columns([5, 1], vertical_alignment="center")
+            name = (
+                day_label(date.fromisoformat(info.key), lang())
+                if by is GroupBy.DAY
+                else event_label(info.title, lang())
+            )
+            title.markdown(f"**{name}** · {t('day_in', n=info.kept, total=info.available)}")
+            if suggested is not None:
+                number.number_input(
+                    t("day_keep"),
+                    0,
+                    max(info.available, 0),
+                    min(suggested.get(info.key, info.kept), info.available),
+                    key=f"{key}_{by.value}_{info.key}",
+                )
+            if visible:
+                pick_key = f"pick_{by.value}_{info.key}"
+                pick_photos(
+                    [
+                        {
+                            "id": photo.photo_id,
+                            "name": photo.name,
+                            "src": small_thumbnails().data_uri(photo),
+                            "kept": photo.is_selected,
+                        }
+                        for photo in visible
+                    ],
+                    rtl=lang() == "he",
+                    add=t("pick_add"),
+                    drop=t("pick_drop"),
+                    key=pick_key,
+                    on_toggle=lambda pick_key=pick_key: on_pick(pick_key),
+                )
+            if everything or len(photos) > len(visible):
+                st.button(
+                    t("day_less") if everything else t("day_all", n=len(photos)),
+                    key=f"{open_key}_btn",
+                    on_click=on_show_day,
+                    args=(open_key, not everything),
+                )
 
 
 def suggested_total(pipe: Pipeline) -> int:
@@ -1910,7 +2337,7 @@ def render_fit_by_quality(pipe: Pipeline, fit: AlbumFit, key: str) -> None:
 
 def render_album_tab(pipe: Pipeline) -> None:
     """Tab 3: one-click album generation and the per-event wizard."""
-    intro(t("album_intro"))
+    tab_help("album")
     keepers = pipe.keepers()
     if not keepers:
         st.info(t("no_keepers"))
@@ -1918,10 +2345,9 @@ def render_album_tab(pipe: Pipeline) -> None:
 
     st.subheader(t("plan_header"))
     render_plan(pipe)
-    if pipe.album_goal is not None:
-        st.divider()
-        st.subheader(t("fit_header"))
-        render_fit(pipe)
+    st.divider()
+    st.subheader(t("fit_header"))
+    render_fit(pipe)
     st.divider()
     st.subheader(t("build_header"))
 
@@ -1974,8 +2400,45 @@ def render_album_tab(pipe: Pipeline) -> None:
             + (t("album_unplaced", n=unused) if unused else t("album_all_placed"))
         )
 
+        if open_tab_key() == "tab_album":
+            render_pages_overview(pipe)
+
     with st.expander(t("wizard")):
         render_wizard(pipe, max_per_page, page_count)
+
+
+PAGES_PER_ROW = 4
+PAGES_SHOWN = 12
+
+
+def on_open_page(number: int) -> None:
+    """Callback: edit an album page in tab 4."""
+    st.session_state["page_number"] = number
+    go_to("tab_studio")
+
+
+def render_pages_overview(pipe: Pipeline) -> None:
+    """The pages that were built, with their photos."""
+    st.markdown(f"**{t('pages_title')}**")
+    pages = pipe.state.pages
+    shown = st.session_state.get("pages_shown", PAGES_SHOWN)
+    for start in range(0, min(len(pages), shown), PAGES_PER_ROW):
+        row = pages[start : min(start + PAGES_PER_ROW, shown)]
+        for offset, (column, page) in enumerate(zip(st.columns(PAGES_PER_ROW), row, strict=False)):
+            number = start + offset + 1
+            photos = [pipe.state.photos[pid] for pid in page.photo_ids if pid in pipe.state.photos]
+            with column, st.container(border=True, height="stretch"):
+                st.markdown(photo_row_html(photos, look="ps-page"), unsafe_allow_html=True)
+                st.button(
+                    t("page_edit", n=number),
+                    key=f"page_edit_{page.page_id}",
+                    on_click=on_open_page,
+                    args=(number,),
+                    width="stretch",
+                )
+    if len(pages) > shown and st.button(t("pages_more", n=len(pages) - shown)):
+        st.session_state["pages_shown"] = shown + PAGES_SHOWN * 3
+        st.rerun()
 
 
 def render_wizard(pipe: Pipeline, max_per_page: int, page_count: int | None) -> None:
@@ -2192,6 +2655,7 @@ def render_page_photo(
 
 def render_studio_tab(pipe: Pipeline) -> None:
     """Tab 4: page-by-page editor and print export."""
+    tab_help("studio")
     pages = pipe.state.pages
     if not pages:
         st.info(t("studio_empty"))
@@ -2353,6 +2817,25 @@ def render_print_quality(pipe: Pipeline) -> None:
                 st.write(t("quality_row", page=item.page, name=item.name, dpi=round(item.dpi)))
 
 
+def export(key: str, make: Callable[[ExportOptions], Path]) -> None:
+    """Make an album file outside the page; ``key`` remembers where it was saved."""
+    settings = export_options()
+
+    def failed(exc: Exception) -> None:
+        if isinstance(exc, BrowserNotFoundError):
+            flash(t("pdf_no_browser"), "error")
+        else:
+            flash(t("export_failed", error=translate_error(exc)), "error")
+
+    start_job(
+        t("rendering"),
+        lambda job: make(settings),
+        lambda path: st.session_state.update({key: str(path)}),
+        on_error=failed,
+    )
+    st.rerun()
+
+
 def render_export_section(pipe: Pipeline) -> None:
     """Export settings and the print-ready HTML export button."""
     st.subheader(t("export_header"))
@@ -2404,36 +2887,14 @@ def render_export_section(pipe: Pipeline) -> None:
         t("export_pdf_btn"), type="primary", width="stretch", help=t("export_pdf_help")
     ):
         stem = Path(st.session_state["export_filename"].strip() or DEFAULT_ALBUM_FILENAME).stem
-        with st.spinner(t("rendering")):
-            try:
-                pdf = pipe.export_pdf(export_options(), pipe.root / f"{stem}.pdf")
-            except BrowserNotFoundError:
-                st.error(t("pdf_no_browser"))
-                return
-            except (ValueError, OSError) as exc:
-                st.error(t("export_failed", error=translate_error(exc)))
-                return
-        st.session_state["pdf_path"] = str(pdf)
+        export("pdf_path", lambda settings: pipe.export_pdf(settings, pipe.root / f"{stem}.pdf"))
     if buttons[2].button(t("export_btn"), width="stretch", help=t("export_html_help")):
         name = Path(st.session_state["export_filename"].strip() or DEFAULT_ALBUM_FILENAME).name
         if not name.lower().endswith((".html", ".htm")):
             name += ".html"
-        with st.spinner(t("rendering")):
-            try:
-                output = pipe.export_album(export_options(), pipe.root / name)
-            except (ValueError, OSError) as exc:
-                st.error(t("export_failed", error=translate_error(exc)))
-                return
-        st.session_state["export_path"] = str(output)
-
+        export("export_path", lambda settings: pipe.export_album(settings, pipe.root / name))
     if buttons[1].button(t("export_portable_btn"), width="stretch", help=t("export_portable_help")):
-        with st.spinner(t("rendering")):
-            try:
-                portable = pipe.export_portable(export_options())
-            except (ValueError, OSError) as exc:
-                st.error(t("export_failed", error=translate_error(exc)))
-                return
-        st.session_state["portable_path"] = str(portable.parent)
+        export("portable_path", lambda settings: pipe.export_portable(settings).parent)
     if st.session_state.get("pdf_path"):
         st.success(t("pdf_saved", path=st.session_state["pdf_path"]))
     if st.session_state.get("portable_path"):
@@ -2645,10 +3106,17 @@ TAB_KEYS = ("tab_cull", "tab_organize", "tab_album", "tab_studio", "tab_guide")
 def main() -> None:
     """Application entry point."""
     st.set_page_config(page_title="PhotoSeder", page_icon=str(LOGO_PATH), layout="wide")
-    st.session_state.setdefault("lang", DEFAULT_LANGUAGE)
+    restore_page()
+    # The switch is not on the screen while a job runs, so its value is kept apart.
+    st.session_state.setdefault("lang", st.session_state.get("lang_kept", DEFAULT_LANGUAGE))
+    st.session_state["lang_kept"] = st.session_state["lang"]
     st.markdown(BASE_CSS, unsafe_allow_html=True)
-    render_sidebar()
     inject_direction()
+    finished = finish_job()
+    remember_page()
+    if not finished:
+        return
+    render_sidebar()
 
     pipe = pipeline()
     if pipe is None:
@@ -2667,18 +3135,20 @@ def main() -> None:
             st.write(pipe.state.unreadable)
         return
 
-    render_progress(pipe)
     labels = {t(key): key for key in TAB_KEYS}
     # The key changes with the language, so the open tab is carried over by hand.
     if lk("tabs") not in st.session_state:
         st.session_state[lk("tabs")] = t(st.session_state.get("open_tab", TAB_KEYS[0]))
+    render_unfinished(pipe)
+    render_progress(pipe)
     cull, organize, album, studio, guide = st.tabs(list(labels), key=lk("tabs"), on_change="rerun")
     st.session_state["open_tab"] = labels.get(st.session_state[lk("tabs")], TAB_KEYS[0])
     with cull:
         render_goal_banner(pipe)
         render_cull_tab(pipe)
-    with organize:
-        render_organize_tab(pipe)
+    if organize.open:
+        with organize:
+            render_organize_tab(pipe)
     with album:
         render_album_tab(pipe)
     with studio:

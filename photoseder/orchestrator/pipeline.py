@@ -529,7 +529,7 @@ class Pipeline:
     def _repath_interrupted(self) -> None:
         """Follow files that were moved just before a crash cut a batch short."""
         recover = getattr(self._organizer, "recover_interrupted", None)
-        batch = recover() if recover is not None else None
+        batch = (recover() if recover is not None else None) or self._organizer.last_batch()
         for transaction in batch.transactions if batch is not None else ():
             photo = self._state.photos.get(transaction.photo_id)
             if (
@@ -537,6 +537,8 @@ class Pipeline:
                 and transaction.executed
                 and transaction.mode is FileActionMode.MOVE
                 and photo.absolute_path(self._root) == Path(transaction.source)
+                and not os.path.lexists(transaction.source)
+                and os.path.lexists(transaction.destination)
             ):
                 self._repath(transaction.photo_id, Path(transaction.destination))
 
@@ -804,20 +806,56 @@ class Pipeline:
         strategy: OrganizationStrategy,
         mode: FileActionMode,
         options: OrganizeOptions | None = None,
+        progress: ProgressCallback | None = None,
+        stop: Callable[[], bool] | None = None,
     ) -> OperationBatch:
-        """Execute a strategy and track moved files in the state."""
+        """Execute a strategy and track moved files in the state.
+
+        ``progress`` hears about every file, and ``stop`` is asked before each
+        one; what was not reached can be finished later (:meth:`resume_files`).
+        """
         batch = self._organizer.organize(
             list(self._state.photos.values()),
             self._state.clusters,
             strategy,
             mode,
             self._organize_options(strategy, options),
+            progress=progress,
+            stop=stop,
         )
+        self._follow(batch)
+        self.save()
+        return batch
+
+    def _follow(self, batch: OperationBatch) -> None:
+        """Point the photos at where a batch moved them."""
         for transaction in batch.transactions:
             if transaction.executed and transaction.mode is FileActionMode.MOVE:
                 self._repath(transaction.photo_id, Path(transaction.destination))
-        self.save()
+
+    def unfinished_files(self) -> tuple[OperationBatch, int] | None:
+        """The last file action, if it was cut short, and how many files are left."""
+        batch = self._organizer.unfinished()
+        return None if batch is None else (batch, len(self._organizer.pending(batch)))
+
+    @_edit(undoable=False)
+    def resume_files(
+        self, progress: ProgressCallback | None = None, stop: Callable[[], bool] | None = None
+    ) -> OperationBatch | None:
+        """Finish a file action that was cut short."""
+        batch = self._organizer.resume(progress, stop)
+        if batch is not None:
+            self._follow(batch)
+            self.save()
         return batch
+
+    def settle_files(self) -> None:
+        """Leave a file action that was cut short as it is."""
+        self._organizer.settle()
+
+    def last_file_action(self) -> OperationBatch | None:
+        """The file action that undo would take back."""
+        return self._organizer.last_batch()
 
     def numbered_names(
         self, prefix: str, *, only_kept: bool = True, start: int = 1
@@ -839,12 +877,15 @@ class Pipeline:
             OrganizeOptions(custom_names=names),
         )
 
-    def rename_photos(self, names: dict[str, str]) -> OperationBatch:
+    def rename_photos(
+        self, names: dict[str, str], progress: ProgressCallback | None = None
+    ) -> OperationBatch:
         """Rename photos to exactly the given names. It is journaled, so it can be undone."""
         return self.execute_organization(
             OrganizationStrategy.RENAME_BY_DATE,
             FileActionMode.MOVE,
             OrganizeOptions(custom_names=names),
+            progress,
         )
 
     def can_undo_organization(self) -> bool:
@@ -852,9 +893,11 @@ class Pipeline:
         return self._organizer.can_undo()
 
     @_edit(undoable=False)
-    def undo_last_organization(self) -> OperationBatch | None:
+    def undo_last_organization(
+        self, progress: ProgressCallback | None = None
+    ) -> OperationBatch | None:
         """Undo the most recent organization batch and restore paths."""
-        batch = self._organizer.undo_last_operation()
+        batch = self._organizer.undo_last_operation(progress)
         if batch is None:
             return None
         for transaction in reversed(batch.transactions):
@@ -1125,6 +1168,14 @@ class Pipeline:
                 key: (c.title if (c := self._state.cluster_by_id(key)) else key) for key in order
             }
         return [UnitInfo(key, titles[key], kept.get(key, 0), available[key]) for key in order]
+
+    def photos_by_unit(self, by: GroupBy) -> dict[str, list[PhotoItem]]:
+        """Photos that are kept or could be, per day or per event, in time order."""
+        units: dict[str, list[PhotoItem]] = {}
+        for photo in self._state.chronological():
+            if photo.is_selected or photo.rejection_category is not RejectionCategory.DUPLICATE:
+                units.setdefault(self._unit_key(photo, by), []).append(photo)
+        return units
 
     @staticmethod
     def _unit_key(photo: PhotoItem, by: GroupBy) -> str:

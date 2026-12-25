@@ -207,6 +207,8 @@ class Organizer(Protocol):
         options: OrganizeOptions | None = None,
         *,
         dry_run: bool = False,
+        progress: ProgressCallback | None = None,
+        stop: Callable[[], bool] | None = None,
     ) -> OperationBatch:
         """Plan and (unless ``dry_run``) execute and journal a batch."""
         ...
@@ -221,8 +223,32 @@ class Organizer(Protocol):
         """Count candidates left out by ``max_per_folder``."""
         ...
 
-    def undo_last_operation(self) -> OperationBatch | None:
+    def undo_last_operation(
+        self, progress: ProgressCallback | None = None
+    ) -> OperationBatch | None:
         """Revert the most recent journaled batch, if any."""
+        ...
+
+    def last_batch(self) -> OperationBatch | None:
+        """The most recent journaled batch, if any."""
+        ...
+
+    def unfinished(self) -> OperationBatch | None:
+        """The last batch, if it was cut short."""
+        ...
+
+    def pending(self, batch: OperationBatch) -> list[FileTransaction]:
+        """What a batch that was cut short did not get to."""
+        ...
+
+    def resume(
+        self, progress: ProgressCallback | None = None, stop: Callable[[], bool] | None = None
+    ) -> OperationBatch | None:
+        """Finish a batch that was cut short, as planned."""
+        ...
+
+    def settle(self) -> None:
+        """Leave a batch that was cut short as it is."""
         ...
 
     def can_undo(self) -> bool:
